@@ -23,6 +23,8 @@ import org.junit.Test;
 import org.apache.cassandra.config.CassandraRelevantProperties;
 import org.apache.cassandra.distributed.Constants;
 import org.apache.cassandra.distributed.api.Feature;
+import org.apache.cassandra.distributed.api.NodeToolResult;
+import org.apache.cassandra.distributed.shared.NetworkTopology;
 import org.apache.cassandra.distributed.shared.Versions;
 import org.apache.cassandra.distributed.shared.WithProperties;
 
@@ -33,6 +35,7 @@ public class ClusterMetadataUpgradeReplaceTest extends UpgradeTestBase
     {
         new TestCase()
         .nodes(3)
+        .withNodeIdTopology(NetworkTopology.singleDcNetworkTopology(3, "dc0", "rack0"))
         .nodesToUpgrade(1, 2)
         .withConfig((cfg) -> cfg.with(Feature.NETWORK, Feature.GOSSIP)
                                 .set(Constants.KEY_DTEST_FULL_STARTUP, true))
@@ -42,15 +45,22 @@ public class ClusterMetadataUpgradeReplaceTest extends UpgradeTestBase
             cluster.schemaChange("CREATE TABLE " + KEYSPACE + ".tbl (pk int, ck int, v int, PRIMARY KEY (pk, ck))");
         })
         .runAfterClusterUpgrade((cluster) -> {
-            cluster.get(3).shutdown().get();
-            cluster.get(3).setVersion(Versions.find().getLatest(CURRENT));
-            String address = cluster.get(3).config().getString("broadcast_address");
-            try (WithProperties x = new WithProperties().set(CassandraRelevantProperties.REPLACE_ADDRESS_FIRST_BOOT, address))
+            try (UpgradeBaselineObservation observation = new UpgradeBaselineObservation(cluster))
             {
-                cluster.get(3).startup();
-            }
+                cluster.get(3).shutdown().get();
+                cluster.get(3).setVersion(Versions.find().getLatest(CURRENT));
+                String address = cluster.get(3).config().getString("broadcast_address");
+                try (WithProperties x = new WithProperties().set(CassandraRelevantProperties.REPLACE_ADDRESS_FIRST_BOOT, address))
+                {
+                    cluster.get(3).startup();
+                }
+                observation.put("after_replacement", UpgradeBaselineObservation.nodes(cluster));
 
-            cluster.get(1).nodetoolResult("cms", "initialize").asserts().success();
+                NodeToolResult initialization = cluster.get(1).nodetoolResult("cms", "initialize");
+                observation.command(initialization);
+                initialization.asserts().success();
+                observation.result("verified_success", "Same-address startup and CMS initialization smoke test");
+            }
         }).run();
     }
 }

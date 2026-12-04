@@ -42,6 +42,12 @@ public abstract class DelegatingInvokableInstance implements IInvokableInstance
 {
     protected abstract IInvokableInstance delegate();
     protected abstract IInvokableInstance delegateForStartup();
+
+    /** Allows upgrade tests to inspect classes in a released fixture without serializing a test-only class into it. */
+    public ClassLoader instanceClassLoader()
+    {
+        return delegate().getClass().getClassLoader();
+    }
     
     @Override
     public <E extends Serializable> E transfer(E object)

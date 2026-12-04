@@ -1,0 +1,205 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Standalone pytest selectors for the two U1 process probes.
+
+Run this file from a pinned cassandra-dtest checkout with its CCM environment.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+from subprocess import TimeoutExpired
+from time import monotonic, sleep
+
+from cassandra import ConsistencyLevel
+from cassandra.query import SimpleStatement
+from ccmlib.node import Node, TimeoutError as CCMTimeoutError
+from dtest import Tester
+from flaky import flaky
+
+TARGET_RELEASE = "7.0-SNAPSHOT"
+REPLACEMENT_START_TIMEOUT = 60
+
+
+@flaky(max_runs=1)
+class TestUpgradeBaselineProcess(Tester):
+    def setup_fixture(self, case):
+        self.source = str(Path(os.environ["U1_SOURCE_DIST"]).resolve(strict=True))
+        self.source_release = os.environ.get("U1_SOURCE_RELEASE", "5.0.9")
+        self.target = str(Path(os.environ["U1_TARGET_DIST"]).resolve(strict=True))
+        self.output = Path(os.environ["U1_PROCESS_RESULTS"]).resolve() / case
+        self.output.mkdir(parents=True, exist_ok=True)
+        self.distributions = self.distribution_identity()
+        (self.output / "distributions.json").write_text(json.dumps(self.distributions, indent=2) + "\n", encoding="utf-8")
+        self.commands = []
+        self.cluster.set_install_dir(install_dir=self.source)
+        self.cluster.set_configuration_options({"hinted_handoff_enabled": False})
+        self.cluster.populate([4]).start(wait_for_binary_proto=True)
+        nodes = self.cluster.nodelist()
+        for node in nodes:
+            self.release(node, self.source_release)
+        return nodes
+
+    def distribution_identity(self):
+        distributions = {}
+        for role, install, release in (("source", self.source, self.source_release), ("target", self.target, TARGET_RELEASE)):
+            jar_name = f"apache-cassandra-{release}.jar"
+            jars = [Path(install) / directory / jar_name for directory in ("lib", "build")]
+            jar = next(jar for jar in jars if jar.is_file())
+            digest = hashlib.sha256()
+            with jar.open("rb") as contents:
+                for block in iter(lambda: contents.read(1024 * 1024), b""):
+                    digest.update(block)
+            distributions[role] = {"install_dir": install, "release": release, "binary_sha256": digest.hexdigest(),
+                                   "revision": os.environ[f"U1_{role.upper()}_REVISION"]}
+        return distributions
+
+    def finish(self, result="verified_success", **evidence):
+        (self.output / "observation.json").write_text(
+            json.dumps({"case_id": self.output.name, "operation_result": result,
+                        "distributions": self.distributions, **evidence}, indent=2) + "\n", encoding="utf-8")
+
+    def evidence(self):
+        for node in self.cluster.nodelist():
+            node_logs = Path(node.get_path()) / "logs"
+            if node_logs.is_dir():
+                shutil.copytree(node_logs, self.output / "node-logs" / node.name, dirs_exist_ok=True)
+
+    def command(self, node, args):
+        process = node.nodetool_process(args)
+        timed_out = False
+        try:
+            stdout, stderr = process.communicate(timeout=120)
+        except TimeoutExpired:
+            timed_out = True
+            process.kill()
+            stdout, stderr = process.communicate()
+        self.commands.append({"node": node.name, "install_dir": node.get_install_dir(),
+                              "argv": process.args, "exit": process.returncode,
+                              "stdout": stdout, "stderr": stderr, "timed_out": timed_out})
+        (self.output / "commands.json").write_text(json.dumps(self.commands, indent=2) + "\n",
+                                                  encoding="utf-8")
+        assert not timed_out, f"{args} exceeded its deadline on {node.name}"
+        return process.returncode, stdout
+
+    def release(self, node, expected):
+        status, output = self.command(node, "version")
+        assert status == 0 and expected in output.split(), output
+
+    def upgrade(self, node):
+        node.stop(wait_other_notice=True)
+        node.set_install_dir(install_dir=self.target)
+        node.start(wait_for_binary_proto=True, wait_other_notice=True)
+        self.release(node, TARGET_RELEASE)
+
+    def test_replacement_after_abrupt_loss(self):
+        try:
+            first, second, source, lost = self.setup_fixture("u1-process-replace")
+            session = self.patient_cql_connection(first)
+            self.cluster.seeds.remove(lost)
+            session.execute("CREATE KEYSPACE baseline WITH replication = "
+                            "{'class': 'NetworkTopologyStrategy', 'dc1': 3}")
+            session.execute("CREATE TABLE baseline.data (k int PRIMARY KEY, v int)")
+            assert self.command(first, "status")[0] == 0
+            insert = SimpleStatement("INSERT INTO baseline.data (k, v) VALUES (%s, %s)",
+                                     consistency_level=ConsistencyLevel.ALL)
+            for key in range(12):
+                session.execute(insert, (key, key))
+            self.cluster.flush()
+            self.upgrade(first)
+            self.upgrade(second)
+            address = lost.address()
+            lost.stop(gently=False, wait_other_notice=True)
+            assert not lost.is_running()
+            self.evidence()
+            lost_path = Path(lost.get_path())
+            self.cluster.remove(lost)
+            assert not lost_path.exists(), f"Original disk directory still exists: {lost_path}"
+
+            replacement = Node("replacement", cluster=self.cluster, auto_bootstrap=True, thrift_interface=None,
+                               storage_interface=(address, 7000), jmx_port="7500", remote_debug_port="0",
+                               initial_token=None, binary_interface=(address, 9042))
+            self.cluster.add(replacement, False, data_center="dc1")
+            replacement.set_install_dir(install_dir=self.target)
+            replacement.set_configuration_options({"storage_compatibility_mode": "CASSANDRA_5"})
+            try:
+                replacement.start(jvm_args=[f"-Dcassandra.replace_address_first_boot={address}"],
+                                  wait_for_binary_proto=REPLACEMENT_START_TIMEOUT, wait_other_notice=False)
+            except CCMTimeoutError as error:
+                self.evidence()
+                replacement.stop(gently=False)
+                legacy_discovery_error = bool(source.grep_log("Unknown verb id 813", filename="system.log"))
+                if legacy_discovery_error:
+                    # The old peer's error is part of the observed failed discovery, so retain it in the evidence.
+                    self.fixture_dtest_setup.ignore_log_patterns = (r"Unknown verb id 813\b",)
+                surviving = (first, second, source)
+                for node in surviving:
+                    status, output = self.command(node, "status")
+                    assert status == 0
+                    assert self.normal_owners(output, address) == 0, output
+                session = self.patient_cql_connection(source)
+                select = SimpleStatement("SELECT * FROM baseline.data", consistency_level=ConsistencyLevel.LOCAL_QUORUM)
+                assert sorted(tuple(row) for row in session.execute(select)) == [(k, k) for k in range(12)]
+                self.finish("timeout", startup={"timeout_seconds": REPLACEMENT_START_TIMEOUT, "error": str(error)},
+                            replacement_address=address, survived_local_quorum=True,
+                            legacy_discovery_error=legacy_discovery_error)
+                return
+            self.release(replacement, TARGET_RELEASE)
+            self.release(source, self.source_release)
+            for node in self.cluster.nodelist():
+                status, output = self.command(node, "status")
+                assert status == 0
+                assert self.normal_owners(output, address) == 1, output
+            session = self.patient_cql_connection(replacement)
+            select = SimpleStatement("SELECT * FROM baseline.data", consistency_level=ConsistencyLevel.ALL)
+            assert sorted(tuple(row) for row in session.execute(select)) == [(k, k) for k in range(12)]
+            self.finish()
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    @staticmethod
+    def normal_owners(status, address):
+        return sum(fields[:2] == ["UN", address] for fields in (line.split() for line in status.splitlines()))
+
+    def test_cms_from_nodetool(self):
+        try:
+            nodes = self.setup_fixture("u1-process-cms")
+            self.upgrade(nodes[0])
+            self.upgrade(nodes[1])
+            status, output = self.command(nodes[0], "cms initialize")
+            assert status != 0 and "All nodes are not yet upgraded" in output
+            # This error is the documented admission check exercised by the mixed-version command.
+            self.fixture_dtest_setup.ignore_log_patterns = (r"All nodes are not yet upgraded .*serializationVersion=-1",)
+            for node in nodes[2:]:
+                self.upgrade(node)
+            assert self.command(nodes[0], "cms initialize")[0] == 0
+            for node in nodes:
+                deadline = monotonic() + 30
+                while True:
+                    status, output = self.command(node, "cms describe")
+                    if status == 0 and ("Service State: LOCAL" in output or "Service State: REMOTE" in output):
+                        break
+                    assert monotonic() < deadline, output
+                    sleep(1)
+            self.finish()
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()

@@ -1,0 +1,893 @@
+{
+  "license": "Licensed to the Apache Software Foundation (ASF) under one\nor more contributor license agreements.  See the NOTICE file\ndistributed with this work for additional information\nregarding copyright ownership.  The ASF licenses this file\nto you under the Apache License, Version 2.0 (the\n\"License\"); you may not use this file except in compliance\nwith the License.  You may obtain a copy of the License at\n    http://www.apache.org/licenses/LICENSE-2.0\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.",
+  "cases": [
+    {
+      "id": "u1-abort-cms-smoke", "operation": "abort-cms-smoke", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 2, "num_tokens": 16, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.ClusterMetadataUpgradeAbortMigrationTest", "method": "upgradeLostNotifyTest",
+      "required_observations": ["command", "interrupted_handoff"], "expected_result": "verified_success",
+      "code_path": "src/java/org/apache/cassandra/tcm/migration/Election.java"
+    },
+    {
+      "id": "u1-replace-smoke", "operation": "replace-smoke", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 2, "num_tokens": 16, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.ClusterMetadataUpgradeReplaceTest", "method": "upgradeReplaceFirstBootTest",
+      "required_observations": ["command", "after_replacement"], "expected_result": "verified_success",
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java"
+    },
+    {
+      "id": "u1-traffic-source", "operation": "traffic", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-mixed-source", "operation": "traffic", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-mixed-target", "operation": "traffic", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-mixed-source-c5", "operation": "traffic", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-mixed-target-c5", "operation": "traffic", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-target-gossip", "operation": "traffic", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-traffic-target-cms", "operation": "traffic", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-ttl-delete-source", "operation": "ttl-delete", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-mixed-source", "operation": "ttl-delete", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-mixed-target", "operation": "ttl-delete", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-mixed-source-c5", "operation": "ttl-delete", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-mixed-target-c5", "operation": "ttl-delete", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-target-gossip", "operation": "ttl-delete", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-ttl-delete-target-cms", "operation": "ttl-delete", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "ttlAndDelete",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/db/ExpirationDateOverflowHandling.java",
+      "implementation_assessment": "Ordinary TTL and delete semantics, extended encoding remains U3"
+    },
+    {
+      "id": "u1-create-table-source", "operation": "create-table", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-mixed-source", "operation": "create-table", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-mixed-target", "operation": "create-table", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-mixed-source-c5", "operation": "create-table", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-mixed-target-c5", "operation": "create-table", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-target-gossip", "operation": "create-table", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-create-table-target-cms", "operation": "create-table", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "createTable",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-source", "operation": "add-column", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-mixed-source", "operation": "add-column", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-mixed-target", "operation": "add-column", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-mixed-source-c5", "operation": "add-column", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-mixed-target-c5", "operation": "add-column", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-target-gossip", "operation": "add-column", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-add-column-target-cms", "operation": "add-column", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "addColumn",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/schema/Schema.java",
+      "implementation_assessment": "Target-side DDL gating and propagation, source support needed for any mandatory source fence"
+    },
+    {
+      "id": "u1-full-repair-source", "operation": "full-repair", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-mixed-source", "operation": "full-repair", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-mixed-target", "operation": "full-repair", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-mixed-source-c5", "operation": "full-repair", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-mixed-target-c5", "operation": "full-repair", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-target-gossip", "operation": "full-repair", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-full-repair-target-cms", "operation": "full-repair", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-incremental-repair-source", "operation": "incremental-repair", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-mixed-source", "operation": "incremental-repair", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-mixed-target", "operation": "incremental-repair", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-mixed-source-c5", "operation": "incremental-repair", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-mixed-target-c5", "operation": "incremental-repair", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-target-gossip", "operation": "incremental-repair", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-incremental-repair-target-cms", "operation": "incremental-repair", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "incrementalRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after", "incremental_sessions_before", "incremental_sessions_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "Same repair prepare gate, plus durable sessions and anticompaction qualification"
+    },
+    {
+      "id": "u1-bootstrap-source", "operation": "bootstrap", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-mixed-source", "operation": "bootstrap", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-mixed-target", "operation": "bootstrap", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-mixed-source-c5", "operation": "bootstrap", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-mixed-target-c5", "operation": "bootstrap", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-target-gossip", "operation": "bootstrap", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-bootstrap-target-cms", "operation": "bootstrap", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "bootstrap",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/Startup.java",
+      "implementation_assessment": "Source observer is distinct from launch binary. Fresh mixed-mode joiner runs target"
+    },
+    {
+      "id": "u1-decommission-source", "operation": "decommission", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 1, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-mixed-source", "operation": "decommission", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 3, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-mixed-target", "operation": "decommission", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 1, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-mixed-source-c5", "operation": "decommission", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 3, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-mixed-target-c5", "operation": "decommission", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 1, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-target-gossip", "operation": "decommission", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 1, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-decommission-target-cms", "operation": "decommission", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 1, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "decommission",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target-side gossip guard. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-source", "operation": "remove-dead", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-mixed-source", "operation": "remove-dead", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-mixed-target", "operation": "remove-dead", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-mixed-source-c5", "operation": "remove-dead", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-mixed-target-c5", "operation": "remove-dead", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-target-gossip", "operation": "remove-dead", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-remove-dead-target-cms", "operation": "remove-dead", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "removeDeadNode",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/SingleNodeSequences.java",
+      "implementation_assessment": "Target requires a metadata transformation. Released source nodetool uses the legacy procedure"
+    },
+    {
+      "id": "u1-replace-source", "operation": "replace", "phase": "source",
+      "coordinator": 1, "roles": ["source", "source", "source", "source"], "metadata": "legacy_gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-source", "operation": "replace", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-target", "operation": "replace", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-source-c5", "operation": "replace", "phase": "mixed",
+      "coordinator": 3, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-target-c5", "operation": "replace", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-target-gossip", "operation": "replace", "phase": "target-gossip",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-target-cms", "operation": "replace", "phase": "target-cms",
+      "coordinator": 1, "roles": ["target", "target", "target", "target"], "metadata": "cms", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-target-lost-target", "operation": "replace", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "default",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 2, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-replace-mixed-target-c5-lost-target", "operation": "replace", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 16, "subject": 2, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-traffic-mixed-target-c5-single-token", "operation": "traffic", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 1, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "readsAndWrites",
+      "required_observations": ["command", "before", "after"],
+      "code_path": "src/java/org/apache/cassandra/service/StorageProxy.java",
+      "implementation_assessment": "Existing coordinator paths are candidates on both binaries"
+    },
+    {
+      "id": "u1-full-repair-mixed-target-c5-single-token", "operation": "full-repair", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 1, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "fullRepair",
+      "required_observations": ["command", "before", "after", "coverage", "history_before", "history_after"],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "Investigate target-side encoding and admission first, source-side support for changed source coordinator behavior"
+    },
+    {
+      "id": "u1-replace-mixed-target-c5-single-token", "operation": "replace", "phase": "mixed",
+      "coordinator": 1, "roles": ["target", "target", "source", "source"], "metadata": "gossip", "compatibility": "CASSANDRA_5",
+      "dc": "dc0", "rf": 3, "num_tokens": 1, "subject": 4, "seed": 1701, "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest", "method": "replaceLostDisks",
+      "required_observations": ["command", "before", "after", "data_before", "data_after"],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "Same-address target startup path. Stream-format changes may be target-side if both directions preserve source encodings"
+    },
+    {
+      "id": "u1-process-replace", "operation": "process-replace",
+      "pytest": "upgrade_baseline_process_test.py::TestUpgradeBaselineProcess::test_replacement_after_abrupt_loss",
+      "required": true,
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "unverified_reason": "Requires pinned cassandra-dtest and CCM environments plus both executable distributions"
+    },
+    {
+      "id": "u1-process-cms", "operation": "process-cms",
+      "pytest": "upgrade_baseline_process_test.py::TestUpgradeBaselineProcess::test_cms_from_nodetool",
+      "required": true,
+      "code_path": "src/java/org/apache/cassandra/tcm/migration/Election.java",
+      "unverified_reason": "Requires pinned cassandra-dtest and CCM environments plus both executable distributions"
+    },
+    {
+      "id": "u1-different-address-replace", "operation": "different-address-replace",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/tcm/transformations/PrepareReplace.java",
+      "unverified_reason": "Separate endpoint ownership and source peer convergence case for U4"
+    },
+    {
+      "id": "u1-interrupted-replace", "operation": "interrupted-replace",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "unverified_reason": "Stream interruption, retry and stale disk fencing are U4 cases"
+    },
+    {
+      "id": "u1-mixed-initialized-cms", "operation": "mixed-initialized-cms",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/tcm/transformations/Register.java",
+      "unverified_reason": "Normal 5.0 handoff requires compatible election participants. Test admission without assuming a mixed CMS state can be constructed"
+    },
+    {
+      "id": "u1-source-floor", "operation": "source-floor",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "unverified_reason": "First discovery fixture is 5.0.9. Minimum eligible released 5.0 patch still requires independent runs"
+    },
+    {
+      "id": "u1-multi-dc", "operation": "multi-dc",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/tcm/ownership/UniformRangePlacement.java",
+      "unverified_reason": "Initial baseline uses a single DC and RF 3. Rack-aware two-DC placement and quorum checks remain unverified"
+    },
+    {
+      "id": "u1-repair-faults", "operation": "repair-faults",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/repair/RepairCoordinator.java",
+      "unverified_reason": "A seeded range is the U1 probe. Full replica-range coverage, expiry across repair, and recovery from failures remain U5 and U6"
+    },
+    {
+      "id": "u1-ddl-extensions", "operation": "ddl-extensions",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/tcm/transformations/AlterSchema.java",
+      "unverified_reason": "First cases exercise common table creation and additive columns. RF, destructive, index, view and target-only DDL need individual qualification"
+    },
+    {
+      "id": "u1-format-streaming", "operation": "format-streaming",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/db/streaming/CassandraIncomingFile.java",
+      "unverified_reason": "Topology cases sample streamed data. Compression, BIG/BTI, whole-file versus section streaming, and rollback require U3 cases"
+    },
+    {
+      "id": "u1-source-protocol13", "operation": "source-protocol13",
+      "required": false,
+      "code_path": "src/java/org/apache/cassandra/net/MessagingService.java",
+      "unverified_reason": "The released fixture defaults select protocol 12. Qualify source configurations that select protocol 13, including their storage features, before extending the protocol-12 repair result."
+    },
+    {
+      "id": "u1-full-repair-mixed-source-c4",
+      "operation": "full-repair",
+      "phase": "mixed",
+      "coordinator": 3,
+      "roles": [
+        "target",
+        "target",
+        "source",
+        "source"
+      ],
+      "metadata": "gossip",
+      "compatibility": "CASSANDRA_4",
+      "dc": "dc0",
+      "rf": 3,
+      "num_tokens": 16,
+      "subject": 4,
+      "seed": 1701,
+      "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest",
+      "method": "fullRepair",
+      "required_observations": [
+        "command",
+        "before",
+        "after",
+        "coverage",
+        "history_before",
+        "history_after"
+      ],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "The source default and target CASSANDRA_4 select protocol 12. Check the existing operation with that shared protocol."
+    },
+    {
+      "id": "u1-full-repair-mixed-target-c4",
+      "operation": "full-repair",
+      "phase": "mixed",
+      "coordinator": 1,
+      "roles": [
+        "target",
+        "target",
+        "source",
+        "source"
+      ],
+      "metadata": "gossip",
+      "compatibility": "CASSANDRA_4",
+      "dc": "dc0",
+      "rf": 3,
+      "num_tokens": 16,
+      "subject": 4,
+      "seed": 1701,
+      "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest",
+      "method": "fullRepair",
+      "required_observations": [
+        "command",
+        "before",
+        "after",
+        "coverage",
+        "history_before",
+        "history_after"
+      ],
+      "code_path": "src/java/org/apache/cassandra/repair/messages/PrepareMessage.java",
+      "implementation_assessment": "The source default and target CASSANDRA_4 select protocol 12. Check the existing operation with that shared protocol."
+    },
+    {
+      "id": "u1-incremental-repair-mixed-target-c4",
+      "operation": "incremental-repair",
+      "phase": "mixed",
+      "coordinator": 1,
+      "roles": [
+        "target",
+        "target",
+        "source",
+        "source"
+      ],
+      "metadata": "gossip",
+      "compatibility": "CASSANDRA_4",
+      "dc": "dc0",
+      "rf": 3,
+      "num_tokens": 16,
+      "subject": 4,
+      "seed": 1701,
+      "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest",
+      "method": "incrementalRepair",
+      "required_observations": [
+        "command",
+        "before",
+        "after",
+        "coverage",
+        "history_before",
+        "history_after",
+        "incremental_sessions_before",
+        "incremental_sessions_after"
+      ],
+      "code_path": "src/java/org/apache/cassandra/repair/consistent/LocalSessions.java",
+      "implementation_assessment": "The source default and target CASSANDRA_4 select protocol 12. Check the existing operation with that shared protocol."
+    },
+    {
+      "id": "u1-replace-mixed-target-c4",
+      "operation": "replace",
+      "phase": "mixed",
+      "coordinator": 1,
+      "roles": [
+        "target",
+        "target",
+        "source",
+        "source"
+      ],
+      "metadata": "gossip",
+      "compatibility": "CASSANDRA_4",
+      "dc": "dc0",
+      "rf": 3,
+      "num_tokens": 16,
+      "subject": 4,
+      "seed": 1701,
+      "required": true,
+      "class": "org.apache.cassandra.distributed.upgrade.UpgradeBaselineTest",
+      "method": "replaceLostDisks",
+      "required_observations": [
+        "command",
+        "before",
+        "after",
+        "data_before",
+        "data_after"
+      ],
+      "code_path": "src/java/org/apache/cassandra/tcm/sequences/ReplaceSameAddress.java",
+      "implementation_assessment": "The source default and target CASSANDRA_4 select protocol 12. Check the existing operation with that shared protocol."
+    }
+  ]
+}

@@ -37,6 +37,8 @@ Run small representative combinations on each change. Run the full supported pai
 
 ## Reproducing the U1 baseline
 
+The [U1 compatibility matrix](UPGRADE_EXPERIENCE_U1_MATRIX.md) records the observed outcomes and includes commands for the versioned runner and the two process probes.
+
 1. **Pin the inputs.** Use an immutable `dtest-5.0.<patch>.jar` fixture built from the exact 5.0 release source and build `dtest-7.0.jar` from the recorded `upgrade-experience` commit. Record both source revisions, jar checksums, the exact common JDK, Ant version and settings. Keep one source patch and one target artifact per fixture directory so an unrelated jar cannot change version selection. Start with one released 5.0 patch, then validate the oldest eligible and latest 5.0 patches before drawing version-wide conclusions.
 2. **Run the existing smoke cases.** Start with `ClusterMetadataUpgradeReplaceTest` for same-address startup and `ClusterMetadataUpgradeAbortMigrationTest` for an interrupted CMS handoff. They each select the direct 5.0 upgrade path. From the current branch, set `U1_FIXTURES` to the absolute path of the directory containing the pinned 5.0 dtest jar and `U1_RESULTS` to the absolute path for a new results directory. Run the Bash example below with the matching JDK. The filtered Ant target uses the provided jars and avoids the upgrade helper’s branch preparation. The example writes a smoke matrix in JSON and CSV. Verify both selected versions in the per-case test output before relying on a row. [Upgrade harness](test/distributed/org/apache/cassandra/distributed/upgrade/UpgradeTestBase.java) · [Ant targets](build.xml)
 

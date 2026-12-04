@@ -1,0 +1,10 @@
+{
+  "source_release": "5.0.0",
+  "source_revision": "186272edca920c757b91bf95c2392bafa1a38d72",
+  "source_sha256": "f24eac276c5bc99f0ed581a77c96c64710554e15e53186542ce39f6e254277ac",
+  "target_release": "7.0-SNAPSHOT",
+  "target_revision": "c2f29c3c018b0367233ddb7fe9cfdf049e8b9c95",
+  "target_sha256": "3f3a33fdbdecc86b2843086ecfd6985b6f3205b3e6428ca7026d346201ee2712",
+  "source_artifact": "../../../build/upgrade-baseline/5.0.0-discovery/fixtures/dtest-5.0.0.jar",
+  "target_artifact": "../../../build/upgrade-baseline/5.0.0-discovery/fixtures/dtest-7.0.jar"
+}
