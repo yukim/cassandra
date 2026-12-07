@@ -94,13 +94,15 @@ public class InboundConnectionInitiator
         private final InboundConnectionSettings settings;
         private final ChannelGroup channelGroup;
         private final Consumer<ChannelPipeline> pipelineInjector;
+        private final StartupGossipProbe discovery;
 
         Initializer(InboundConnectionSettings settings, ChannelGroup channelGroup,
-                    Consumer<ChannelPipeline> pipelineInjector)
+                    Consumer<ChannelPipeline> pipelineInjector, StartupGossipProbe discovery)
         {
             this.settings = settings;
             this.channelGroup = channelGroup;
             this.pipelineInjector = pipelineInjector;
+            this.discovery = discovery;
         }
 
         @Override
@@ -143,7 +145,7 @@ public class InboundConnectionInitiator
             if (WIRETRACE)
                 pipeline.addLast("logger", new LoggingHandler(LogLevel.INFO));
 
-            channel.pipeline().addLast("handshake", new Handler(settings));
+            channel.pipeline().addLast("handshake", new Handler(settings, discovery));
         }
     }
 
@@ -216,7 +218,13 @@ public class InboundConnectionInitiator
     public static ChannelFuture bind(InboundConnectionSettings settings, ChannelGroup channelGroup,
                                      Consumer<ChannelPipeline> pipelineInjector)
     {
-        return bind(new Initializer(settings, channelGroup, pipelineInjector));
+        return bind(settings, channelGroup, pipelineInjector, null);
+    }
+
+    static ChannelFuture bind(InboundConnectionSettings settings, ChannelGroup channelGroup,
+                              Consumer<ChannelPipeline> pipelineInjector, StartupGossipProbe discovery)
+    {
+        return bind(new Initializer(settings, channelGroup, pipelineInjector, discovery));
     }
 
     /**
@@ -283,6 +291,7 @@ public class InboundConnectionInitiator
     static class Handler extends ByteToMessageDecoder
     {
         private final InboundConnectionSettings settings;
+        private final StartupGossipProbe discovery;
 
         private HandshakeProtocol.Initiate initiate;
 
@@ -292,9 +301,10 @@ public class InboundConnectionInitiator
          */
         private Future<?> handshakeTimeout;
 
-        Handler(InboundConnectionSettings settings)
+        Handler(InboundConnectionSettings settings, StartupGossipProbe discovery)
         {
             this.settings = settings;
+            this.discovery = discovery;
         }
 
         /**
@@ -322,6 +332,13 @@ public class InboundConnectionInitiator
                 return;
 
             logger.trace("Received handshake initiation message from peer {}, message = {}", ctx.channel().remoteAddress(), initiate);
+
+            if (discovery != null
+                && (initiate.type.isStreaming() || !discovery.accepts(initiate.from, initiate.acceptVersions.max)))
+            {
+                failHandshake(ctx);
+                return;
+            }
 
             if (isEncryptionRequired(initiate.from) && !isChannelEncrypted(ctx))
             {
@@ -476,7 +493,8 @@ public class InboundConnectionInitiator
         {
             handshakeTimeout.cancel(true);
             // record the "true" endpoint, i.e. the one the peer is identified with, as opposed to the socket it connected over
-            instance().versions.set(from, maxMessagingVersion);
+            if (discovery == null)
+                instance().versions.set(from, maxMessagingVersion);
 
             BufferPools.forNetworking().setRecycleWhenFreeForCurrentThread(false);
             BufferPoolAllocator allocator = GlobalBufferPoolAllocator.instance;
@@ -510,6 +528,13 @@ public class InboundConnectionInitiator
             }
 
             frameDecoder.addLastTo(pipeline);
+
+            if (discovery != null)
+            {
+                discovery.readReplies(from, useMessagingVersion, frameDecoder, pipeline.channel());
+                pipeline.remove(this);
+                return;
+            }
 
             InboundMessageHandler handler =
                 settings.handlers.apply(from).createHandler(frameDecoder, initiate.type, pipeline.channel(), useMessagingVersion);

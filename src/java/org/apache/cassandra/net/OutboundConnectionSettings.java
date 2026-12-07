@@ -479,6 +479,15 @@ public class OutboundConnectionSettings
                                               from(), socketFactory(), callbacks(), debug(), endpointToVersion());
     }
 
+    OutboundConnectionSettings forStartupDiscovery(SocketFactory sockets, AcceptVersions probeVersions)
+    {
+        return new OutboundConnectionSettings(authenticator(), to, to, encryption(), Framing.CRC,
+                                              socketSendBufferSizeInBytes(), null, null, null, true,
+                                              flushLowWaterMark, flushHighWaterMark, tcpConnectTimeoutInMS(),
+                                              tcpUserTimeoutInMS(ConnectionCategory.MESSAGING), probeVersions, from(),
+                                              sockets, null, OutboundDebugCallbacks.NONE, null);
+    }
+
     private static boolean isInLocalDC(InetAddressAndPort localHost, InetAddressAndPort remoteHost)
     {
         Locator locator = DatabaseDescriptor.getLocator();

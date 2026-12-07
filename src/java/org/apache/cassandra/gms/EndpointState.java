@@ -364,6 +364,8 @@ public class EndpointState
 
 class EndpointStateSerializer implements IVersionedSerializer<EndpointState>
 {
+    private static final ApplicationState[] STATES = ApplicationState.values();
+
     public void serialize(EndpointState epState, DataOutputPlus out, int version) throws IOException
     {
         /* serialize the HeartBeatState */
@@ -390,8 +392,10 @@ class EndpointStateSerializer implements IVersionedSerializer<EndpointState>
         for (int i = 0; i < appStateSize; ++i)
         {
             int key = in.readInt();
+            if (key < 0 || key >= STATES.length)
+                throw new IOException("Unknown gossip application state " + key);
             VersionedValue value = VersionedValue.serializer.deserialize(in, version);
-            states.put(Gossiper.STATES[key], value);
+            states.put(STATES[key], value);
         }
 
         return new EndpointState(hbState, states);
