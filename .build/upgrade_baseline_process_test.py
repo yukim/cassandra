@@ -18,6 +18,7 @@
 """Standalone pytest selectors for the two U1 process probes.
 
 Run this file from a pinned cassandra-dtest checkout with its CCM environment.
+Set U2_1_BYTEMAN_AGENT to the existing Byteman agent jar for the U2.1 crash selectors.
 """
 
 import hashlib
@@ -33,6 +34,7 @@ from cassandra.query import SimpleStatement
 from ccmlib.node import Node, TimeoutError as CCMTimeoutError
 from dtest import Tester
 from flaky import flaky
+import pytest
 
 TARGET_RELEASE = "7.0-SNAPSHOT"
 REPLACEMENT_START_TIMEOUT = 60
@@ -213,12 +215,7 @@ class TestUpgradeBaselineProcess(Tester):
             first.stop(wait_other_notice=True)
             before = self._u21_storage_digests(first)
             first.set_install_dir(install_dir=self.target)
-            process = first.start(no_wait=True, wait_for_binary_proto=False, wait_other_notice=False)
-            try:
-                startup_exit = process.wait(timeout=60)
-            finally:
-                if process.poll() is None:
-                    first.stop(gently=False)
+            startup_exit = self._u21_foreground_exit(first)
             assert startup_exit != 0
             assert first.grep_log("advertises protocol 13", filename="system.log")
             self.fixture_dtest_setup.ignore_log_patterns = (r"Cannot establish startup compatibility baseline.*advertises protocol 13",)
@@ -231,6 +228,76 @@ class TestUpgradeBaselineProcess(Tester):
         finally:
             if hasattr(self, "output"):
                 self.evidence()
+
+    @pytest.mark.parametrize("phase,location,record_exists,exit_code", [
+        ("before-rename", "AT INVOKE java.nio.file.Files.move", False, 87),
+        ("after-rename", "AFTER INVOKE java.nio.file.Files.move", True, 87),
+        ("after-sync", "AT EXIT", True, 87),
+        ("sync-error", "AT INVOKE java.nio.channels.FileChannel.force 3", True, 3),
+    ])
+    def test_u21_crash_and_retry(self, phase, location, record_exists, exit_code):
+        try:
+            agent = Path(os.environ["U2_1_BYTEMAN_AGENT"]).resolve(strict=True)
+            first, source, *_ = self.setup_fixture(f"u21-process-{phase}")
+            self._u21_seed_data(source)
+            first.stop(wait_other_notice=True)
+            before = self._u21_storage_digests(first)
+            first.set_install_dir(install_dir=self.target)
+            first.set_configuration_options({"storage_compatibility_mode": "NONE"})
+
+            action = ('THROW new java.io.IOException("injected directory sync failure")' if phase == "sync-error"
+                      else "java.lang.Runtime.getRuntime().halt(87)")
+            rule = self.output / "fault.btm"
+            rule.write_text(f"""RULE U2.1 {phase}
+CLASS org.apache.cassandra.service.upgrade.BaselineStore
+METHOD publish
+{location}
+IF true
+DO {action}
+ENDRULE
+""", encoding="utf-8")
+            startup_exit = self._u21_foreground_exit(first, [f"-javaagent:{agent}=script:{rule}"])
+            assert startup_exit == exit_code
+            if phase == "sync-error":
+                assert first.grep_log("injected directory sync failure", filename="system.log")
+                self.fixture_dtest_setup.ignore_log_patterns = (r"injected directory sync failure",)
+            assert self._u21_storage_digests(first) == before
+
+            records = list(Path(first.get_path()).glob("data*/upgrade-baseline"))
+            assert bool(records) == record_exists
+            original = records[0].read_bytes() if records else None
+            first.start(wait_for_binary_proto=True, wait_other_notice=True)
+            baseline, = Path(first.get_path()).glob("data*/upgrade-baseline")
+            retried = baseline.read_bytes()
+            if original is not None:
+                assert retried == original
+            self._u21_assert_legacy_writers(first)
+            self.finish(startup_exit=startup_exit, preserved_files=len(before),
+                        record_before_retry=record_exists, baseline_sha256=hashlib.sha256(retried).hexdigest())
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    @staticmethod
+    def _u21_foreground_exit(node, jvm_args=None):
+        configure_launcher = node.add_custom_launch_arguments
+
+        def foreground(args):
+            configure_launcher(args)
+            args.append("-f")
+
+        node.add_custom_launch_arguments = foreground
+        try:
+            process = node.start(no_wait=True, update_pid=False, wait_for_binary_proto=False, wait_other_notice=False,
+                                 jvm_args=jvm_args)
+            try:
+                return process.wait(timeout=60)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+        finally:
+            node.add_custom_launch_arguments = configure_launcher
 
     def _u21_seed_data(self, source):
         session = self.patient_cql_connection(source)
