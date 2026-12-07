@@ -45,7 +45,7 @@ public class HintsDescriptorTest
     public void testSerializerNormal() throws IOException
     {
         UUID hostId = UUID.randomUUID();
-        int version = HintsDescriptor.CURRENT_VERSION;
+        int version = HintsDescriptor.currentVersion();
         long timestamp = System.currentTimeMillis();
         ImmutableMap<String, Object> parameters =
                 ImmutableMap.of("compression", (Object) ImmutableMap.of("class_name", LZ4Compressor.class.getName()));
@@ -58,7 +58,7 @@ public class HintsDescriptorTest
     public void testSerializerWithEmptyParameters() throws IOException
     {
         UUID hostId = UUID.randomUUID();
-        int version = HintsDescriptor.CURRENT_VERSION;
+        int version = HintsDescriptor.currentVersion();
         long timestamp = System.currentTimeMillis();
         ImmutableMap<String, Object> parameters = ImmutableMap.of();
         HintsDescriptor descriptor = new HintsDescriptor(hostId, version, timestamp, parameters);
@@ -70,7 +70,7 @@ public class HintsDescriptorTest
     public void testCorruptedDeserialize() throws IOException
     {
         UUID hostId = UUID.randomUUID();
-        int version = HintsDescriptor.CURRENT_VERSION;
+        int version = HintsDescriptor.currentVersion();
         long timestamp = System.currentTimeMillis();
         ImmutableMap<String, Object> parameters = ImmutableMap.of();
         HintsDescriptor descriptor = new HintsDescriptor(hostId, version, timestamp, parameters);
@@ -100,7 +100,7 @@ public class HintsDescriptorTest
     public void testReadFromFile() throws IOException
     {
         UUID hostId = UUID.randomUUID();
-        int version = HintsDescriptor.CURRENT_VERSION;
+        int version = HintsDescriptor.currentVersion();
         long timestamp = System.currentTimeMillis();
         ImmutableMap<String, Object> parameters = ImmutableMap.of();
         HintsDescriptor expected = new HintsDescriptor(hostId, version, timestamp, parameters);
@@ -124,10 +124,10 @@ public class HintsDescriptorTest
     public void testMessagingVersion()
     {
         String errorMsg = "Please update the current Hints messaging version to match the current messaging version";
-        int messageVersion = HintsDescriptor.messagingVersion(HintsDescriptor.CURRENT_VERSION);
+        int messageVersion = HintsDescriptor.messagingVersion(HintsDescriptor.currentVersion());
         assertEquals(errorMsg, messageVersion, MessagingService.current_version);
 
-        HintsDescriptor descriptor = new HintsDescriptor(UUID.randomUUID(), HintsDescriptor.CURRENT_VERSION, System.currentTimeMillis(), ImmutableMap.of());
+        HintsDescriptor descriptor = new HintsDescriptor(UUID.randomUUID(), HintsDescriptor.currentVersion(), System.currentTimeMillis(), ImmutableMap.of());
         assertEquals(errorMsg, descriptor.messagingVersion(), MessagingService.current_version);
     }
 

@@ -18,10 +18,10 @@
 
 package org.apache.cassandra.gms;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,9 +56,21 @@ public class NewGossiper
 
     private volatile ShadowRoundHandler handler;
 
+    public static GossipDigestSyn shadowSyn(int metadataIdentifier)
+    {
+        return new GossipDigestSyn(getClusterName(), getPartitionerName(), metadataIdentifier, List.of());
+    }
+
     public Map<InetAddressAndPort, EndpointState> doShadowRound()
     {
+        return doShadowRound(Set.of(), true);
+    }
+
+    public Map<InetAddressAndPort, EndpointState> doShadowRound(Set<InetAddressAndPort> knownMembers, boolean allowStoredFallback)
+    {
         Set<InetAddressAndPort> peers = new HashSet<>(SystemKeyspace.loadHostIds().keySet());
+        peers.addAll(knownMembers);
+        peers.remove(getBroadcastAddressAndPort());
         for (InetAddressAndPort seed : DatabaseDescriptor.getSeeds())
         {
             if (!seed.equals(getBroadcastAddressAndPort()))
@@ -88,10 +100,12 @@ public class NewGossiper
                 logger.warn("Got no response for shadow round");
             }
         }
-        logger.warn("Not able to construct initial cluster metadata from gossip, using system tables instead");
         // Mark done here so that future gossip messages don't get routed to the shadow round handler (see
         // GossipDigestSynVerbHandler & GossipDigestAckVerbHandler)
         handler.markDone();
+        if (!allowStoredFallback)
+            throw new IllegalStateException("No live shadow membership was available to recheck the startup compatibility baseline");
+        logger.warn("Not able to construct initial cluster metadata from gossip, using system tables instead");
         return GossipHelper.storedEpstate();
     }
 
@@ -145,10 +159,7 @@ public class NewGossiper
         public Promise<Map<InetAddressAndPort, EndpointState>> doShadowRound()
         {
             // send a completely empty syn
-            GossipDigestSyn digestSynMessage = new GossipDigestSyn(getClusterName(),
-                                                                   getPartitionerName(),
-                                                                   ClusterMetadata.current().metadataIdentifier,
-                                                                   new ArrayList<>());
+            GossipDigestSyn digestSynMessage = shadowSyn(ClusterMetadata.current().metadataIdentifier);
             Message<GossipDigestSyn> message = Message.out(GOSSIP_DIGEST_SYN, digestSynMessage);
 
             logger.info("Sending shadow round GOSSIP DIGEST SYN to known peers {}", peers);

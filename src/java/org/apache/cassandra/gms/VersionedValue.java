@@ -371,6 +371,11 @@ public class VersionedValue implements Comparable<VersionedValue>
             return new VersionedValue(String.valueOf(version), versionSupplier.get());
         }
 
+        public VersionedValue upgradeBaseline(String announcement)
+        {
+            return new VersionedValue(announcement, versionSupplier.get());
+        }
+
         public VersionedValue networkVersion()
         {
             return new VersionedValue(String.valueOf(MessagingService.current_version), versionSupplier.get());

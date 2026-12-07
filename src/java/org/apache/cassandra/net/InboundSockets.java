@@ -89,10 +89,10 @@ class InboundSockets
 
         private Future<Void> open()
         {
-            return open(pipeline -> {});
+            return open(pipeline -> {}, null);
         }
 
-        private Future<Void> open(Consumer<ChannelPipeline> pipelineInjector)
+        private Future<Void> open(Consumer<ChannelPipeline> pipelineInjector, StartupGossipProbe discovery)
         {
             synchronized (this)
             {
@@ -102,7 +102,7 @@ class InboundSockets
                     return binding;
                 if (closedWithoutOpening)
                     throw new IllegalStateException();
-                binding = InboundConnectionInitiator.bind(settings, connections, pipelineInjector);
+                binding = InboundConnectionInitiator.bind(settings, connections, pipelineInjector, discovery);
             }
             // isOpen is defined as "listen.isOpen", but this is set AFTER the binding future is set
             // to make sure the future returned does not complete until listen is set, need a new
@@ -251,8 +251,16 @@ class InboundSockets
     {
         List<Future<Void>> opening = new ArrayList<>();
         for (InboundSocket socket : sockets)
-            opening.add(socket.open(pipelineInjector));
+            opening.add(socket.open(pipelineInjector, null));
 
+        return FutureCombiner.nettySuccessListener(opening);
+    }
+
+    Future<Void> open(StartupGossipProbe discovery)
+    {
+        List<Future<Void>> opening = new ArrayList<>();
+        for (InboundSocket socket : sockets)
+            opening.add(socket.open(pipeline -> {}, discovery));
         return FutureCombiner.nettySuccessListener(opening);
     }
 

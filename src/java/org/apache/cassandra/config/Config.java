@@ -45,6 +45,7 @@ import org.apache.cassandra.index.internal.CassandraIndex;
 import org.apache.cassandra.io.compress.BufferType;
 import org.apache.cassandra.io.sstable.format.big.BigFormat;
 import org.apache.cassandra.repair.autorepair.AutoRepairConfig;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.utils.StorageCompatibilityMode;
 
 import static org.apache.cassandra.config.CassandraRelevantProperties.AUTOCOMPACTION_ON_STARTUP_ENABLED;
@@ -1600,6 +1601,9 @@ public class Config
 
     // TODO Revisit MessagingService::current_version
     public StorageCompatibilityMode storage_compatibility_mode;
+
+    public UpgradeProfile upgrade_bootstrap_profile;
+    public String upgrade_bootstrap_evidence_file;
 
     /**
      * For the purposes of progress barrier we only support ALL, EACH_QUORUM, QUORUM, LOCAL_QUORUM, ANY, and ONE.

@@ -54,7 +54,6 @@ import org.apache.cassandra.io.util.DataOutputBufferFixed;
 import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.io.util.PathUtils;
 import org.apache.cassandra.metrics.CommitLogMetrics;
-import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.schema.CompressionParams;
 import org.apache.cassandra.schema.TableId;
 import org.apache.cassandra.security.EncryptionContext;
@@ -140,6 +139,7 @@ public class CommitLog implements CommitLogMBean
      */
     synchronized public CommitLog start()
     {
+        DatabaseDescriptor.requireStartupPolicy();
         if (started)
             return this;
 
@@ -302,11 +302,13 @@ public class CommitLog implements CommitLogMBean
     {
         assert mutation != null;
 
-        mutation.validateSize(MessagingService.current_version, ENTRY_OVERHEAD_SIZE);
+        DatabaseDescriptor.requireStartupPolicy();
+        int version = CommitLogDescriptor.messagingVersion(CommitLogDescriptor.currentVersion());
+        mutation.validateSize(version, ENTRY_OVERHEAD_SIZE);
 
         try (DataOutputBuffer dob = DataOutputBuffer.scratchBuffer.get())
         {
-            Mutation.serializer.serialize(mutation, dob, MessagingService.current_version);
+            Mutation.serializer.serialize(mutation, dob, version);
             int size = dob.getLength();
             int totalSize = size + ENTRY_OVERHEAD_SIZE;
             Allocation alloc = segmentManager.allocate(mutation, totalSize);

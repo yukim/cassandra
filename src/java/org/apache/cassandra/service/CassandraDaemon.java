@@ -90,6 +90,7 @@ import org.apache.cassandra.service.accord.AccordOperations;
 import org.apache.cassandra.service.accord.AccordService;
 import org.apache.cassandra.service.paxos.PaxosState;
 import org.apache.cassandra.service.snapshot.SnapshotManager;
+import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.streaming.StreamManager;
 import org.apache.cassandra.tcm.CMSOperations;
 import org.apache.cassandra.tcm.ClusterMetadata;
@@ -244,6 +245,20 @@ public class CassandraDaemon
     protected void setup()
     {
         DiskErrorsHandlerService.configure();
+
+        try
+        {
+            StartupUpgrade.prepare(true, false);
+        }
+        catch (IOException e)
+        {
+            exitOrFail(StartupException.ERR_WRONG_DISK_STATE, "Pre-write startup inspection failed: " + e.getMessage(), e);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            exitOrFail(StartupException.ERR_WRONG_DISK_STATE, "Pre-write startup inspection interrupted", e);
+        }
 
         // Since CASSANDRA-14793 the local system keyspaces data are not dispatched across the data directories
         // anymore to reduce the risks in case of disk failures. By consequence, the system need to ensure in case of
@@ -741,6 +756,7 @@ public class CassandraDaemon
      */
     public void init(String[] arguments) throws IOException
     {
+        applyConfig();
         setup();
     }
 
@@ -837,9 +853,9 @@ public class CassandraDaemon
         {
             applyConfig();
 
-            registerNativeAccess();
-
             setup();
+
+            registerNativeAccess();
 
             String pidFile = CASSANDRA_PID_FILE.getString();
 
@@ -892,7 +908,7 @@ public class CassandraDaemon
 
     public void applyConfig()
     {
-        DatabaseDescriptor.daemonInitialization();
+        DatabaseDescriptor.daemonInitializationForStartup();
     }
 
     public void validateTransportsCanStart()

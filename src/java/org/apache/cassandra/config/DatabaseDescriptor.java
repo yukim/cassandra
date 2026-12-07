@@ -121,6 +121,7 @@ import org.apache.cassandra.locator.NodeProximity;
 import org.apache.cassandra.locator.ReconnectableSnitchHelper;
 import org.apache.cassandra.locator.SeedProvider;
 import org.apache.cassandra.locator.SnitchAdapter;
+import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.repair.autorepair.AutoRepairConfig;
 import org.apache.cassandra.security.AbstractCryptoProvider;
 import org.apache.cassandra.security.EncryptionContext;
@@ -136,6 +137,7 @@ import org.apache.cassandra.service.accord.AccordService;
 import org.apache.cassandra.service.accord.api.AccordWaitStrategies;
 import org.apache.cassandra.service.consensus.TransactionalMode;
 import org.apache.cassandra.service.paxos.Paxos;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.tcm.RegistrationStatus;
 import org.apache.cassandra.utils.FBUtilities;
 import org.apache.cassandra.utils.MBeanWrapper;
@@ -301,6 +303,9 @@ public class DatabaseDescriptor
     private static volatile SSTableFormat<?, ?> selectedSSTableFormat;
     private static StorageCompatibilityMode storageCompatibilityMode = CassandraRelevantProperties.TEST_STORAGE_COMPATIBILITY_MODE.getEnum(true, StorageCompatibilityMode.class);
 
+    private static volatile boolean startupPolicyPending;
+    private static volatile UpgradeProfile startupProfile;
+
     private static Function<CommitLog, AbstractCommitLogSegmentManager> commitLogSegmentMgrProvider = c -> DatabaseDescriptor.isCDCEnabled()
                                                                                                            ? new CommitLogSegmentManagerCDC(c, DatabaseDescriptor.getCommitLogLocation())
                                                                                                            : new CommitLogSegmentManagerStandard(c, DatabaseDescriptor.getCommitLogLocation());
@@ -323,6 +328,50 @@ public class DatabaseDescriptor
         setConfig(config.get());
         applyAll();
         AuthConfig.applyAuth();
+    }
+
+    public static void daemonInitializationForStartup() throws ConfigurationException
+    {
+        assertNotToolInitialized();
+        assertNotClientInitialized();
+        if (daemonInitialized)
+            return;
+        startupPolicyPending = true;
+        daemonInitialized = true;
+        setConfig(loadConfig());
+        applyDaemonEnvironment(false);
+        AuthConfig.prepareInternodeAuthentication();
+    }
+
+    public static void completeDaemonStartupConfiguration(UpgradeProfile profile)
+    {
+        if (!startupPolicyPending)
+            throw new IllegalStateException("Startup policy has already been installed");
+
+        startupProfile = profile;
+        if (profile != null)
+            storageCompatibilityMode = profile.storageMode;
+        selectedSSTableFormat = getAndValidateWriteFormat(sstableFormats, conf.sstable.selected_format);
+        applyPolicyDependentConfiguration();
+        MessagingService.installStartupVersions(profile);
+        AuthConfig.applyAuth();
+        startupPolicyPending = false;
+    }
+
+    public static boolean isStartupPolicyInstalled()
+    {
+        return daemonInitialized && !startupPolicyPending;
+    }
+
+    public static UpgradeProfile getStartupUpgradeProfile()
+    {
+        return startupProfile;
+    }
+
+    public static void requireStartupPolicy()
+    {
+        if (startupPolicyPending)
+            throw new IllegalStateException("Daemon storage and normal messaging require an installed startup policy");
     }
 
     public static void unsafeDaemonInitialization(Supplier<Config> config) throws ConfigurationException
@@ -575,9 +624,17 @@ public class DatabaseDescriptor
 
     private static void applyAll() throws ConfigurationException
     {
+        applyDaemonEnvironment(true);
+        applyPolicyDependentConfiguration();
+    }
+
+    private static void applyDaemonEnvironment(boolean selectWriteFormat)
+    {
         applyCompatibilityMode();
 
-        applySSTableFormats();
+        registerSSTableReaders();
+        if (selectWriteFormat)
+            selectedSSTableFormat = getAndValidateWriteFormat(sstableFormats, conf.sstable.selected_format);
 
         applyCompressorProviders();
 
@@ -600,7 +657,10 @@ public class DatabaseDescriptor
         applyEncryptionContext();
 
         applySslContext();
+    }
 
+    private static void applyPolicyDependentConfiguration()
+    {
         createAllDirectories();
 
         applyGuardrails();
@@ -2017,14 +2077,20 @@ public class DatabaseDescriptor
 
     private static void applySSTableFormats()
     {
+        registerSSTableReaders();
+        selectedSSTableFormat = getAndValidateWriteFormat(sstableFormats, conf.sstable.selected_format);
+    }
+
+    private static void registerSSTableReaders()
+    {
         ServiceLoader<SSTableFormat.Factory> loader = ServiceLoader.load(SSTableFormat.Factory.class, DatabaseDescriptor.class.getClassLoader());
         List<SSTableFormat.Factory> factories = Iterables.toList(loader);
         if (factories.isEmpty())
             factories = ImmutableList.of(new BigFormat.BigFormatFactory());
-        applySSTableFormats(factories, conf.sstable);
+        registerSSTableReaders(factories, conf.sstable);
     }
 
-    private static void applySSTableFormats(Iterable<SSTableFormat.Factory> factories, Config.SSTableConfig sstableFormatsConfig)
+    private static void registerSSTableReaders(Iterable<SSTableFormat.Factory> factories, Config.SSTableConfig sstableFormatsConfig)
     {
         if (sstableFormats != null)
             return;
@@ -2044,8 +2110,6 @@ public class DatabaseDescriptor
             }
         });
         sstableFormats = sstableFormatsBuilder.build();
-
-        selectedSSTableFormat = getAndValidateWriteFormat(sstableFormats, sstableFormatsConfig.selected_format);
 
         sstableFormats.values().forEach(SSTableFormat::allComponents); // make sure to reach all supported components for a type so that we know all of them are registered
         logger.info("Supported sstable formats are: {}", sstableFormats.values().stream().map(f -> f.name() + " -> " + f.getClass().getName() + " with singleton components: " + f.allComponents()).collect(Collectors.joining(", ")));
@@ -6194,7 +6258,8 @@ public class DatabaseDescriptor
     {
         sstableFormats = null;
         selectedSSTableFormat = null;
-        applySSTableFormats(factories, config);
+        registerSSTableReaders(factories, config);
+        selectedSSTableFormat = getAndValidateWriteFormat(sstableFormats, config.selected_format);
     }
 
     public static ImmutableMap<String, SSTableFormat<?, ?>> getSSTableFormats()

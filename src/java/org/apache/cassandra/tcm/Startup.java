@@ -64,6 +64,8 @@ import org.apache.cassandra.schema.SchemaConstants;
 import org.apache.cassandra.schema.SchemaKeyspace;
 import org.apache.cassandra.schema.TableMetadata;
 import org.apache.cassandra.service.StorageService;
+import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Decision;
+import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.tcm.discovery.Discovery;
 import org.apache.cassandra.tcm.discovery.SurveyRequest;
 import org.apache.cassandra.tcm.discovery.SurveyResponse;
@@ -523,7 +525,10 @@ import static org.apache.cassandra.utils.FBUtilities.getBroadcastAddressAndPort;
         }
 
         logger.debug("Starting to initialize ClusterMetadata from gossip");
-        Map<InetAddressAndPort, EndpointState> epStates = NewGossiper.instance.doShadowRound();
+        Decision baseline = StartupUpgrade.decision();
+        Set<InetAddressAndPort> members = baseline == null ? Set.of() : baseline.membership.keySet();
+        Map<InetAddressAndPort, EndpointState> epStates = NewGossiper.instance.doShadowRound(members, members.size() <= 1);
+        StartupUpgrade.verifyAdmission(epStates);
         InetAddressAndPort switchIp = null;
         if (!epStates.containsKey(getBroadcastAddressAndPort()))
         {
@@ -694,7 +699,8 @@ import static org.apache.cassandra.utils.FBUtilities.getBroadcastAddressAndPort;
                         throw new IllegalStateException("Cannot replace same address when accord transactions are enabled.");
                     }
 
-                    SystemKeyspace.setLocalHostId(self.toUUID());
+                    StartupUpgrade.verifyReplacementOwner(metadata);
+                    SystemKeyspace.setLocalHostId(StartupUpgrade.decision() == null ? self.toUUID() : metadata.directory.hostId(self));
                     ReplaceSameAddress.streamData(self, metadata, shouldBootstrap, finishJoiningRing);
                 }
 
@@ -805,7 +811,7 @@ import static org.apache.cassandra.utils.FBUtilities.getBroadcastAddressAndPort;
             }
             if (seeds.isEmpty())
                 throw new IllegalArgumentException("Can not initialize CMS without any seeds");
-            boolean hasAnyEpoch = SystemKeyspaceStorage.hasAnyEpoch();
+            boolean hasAnyEpoch = StartupUpgrade.cmsOnDisk() || SystemKeyspaceStorage.hasAnyEpoch();
 
             // For CCM and local dev clusters
             boolean isOnlySeed = DatabaseDescriptor.getSeeds().size() == 1
@@ -813,13 +819,15 @@ import static org.apache.cassandra.utils.FBUtilities.getBroadcastAddressAndPort;
                                  && DatabaseDescriptor.getSeeds().iterator().next().getAddress().isLoopbackAddress();
             boolean hasBootedBefore = SystemKeyspace.getLocalHostId() != null;
             logger.info("hasAnyEpoch = {}, hasBootedBefore = {}", hasAnyEpoch, hasBootedBefore);
+            if (!hasAnyEpoch && StartupUpgrade.decision() != null)
+                return UPGRADE;
             if (!hasAnyEpoch && hasBootedBefore &&
                 // Atomic long processor currently does not support upgrades
                 !CassandraRelevantProperties.TCM_USE_ATOMIC_LONG_PROCESSOR.getBoolean())
                 return UPGRADE;
             else if (hasAnyEpoch)
                 return NORMAL;
-            else if (isOnlySeed)
+            else if (isOnlySeed || StartupUpgrade.freshStandalone())
                 return FIRST_CMS;
             else
                 return VOTE;

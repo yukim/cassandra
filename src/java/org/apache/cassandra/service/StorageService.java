@@ -188,6 +188,7 @@ import org.apache.cassandra.service.paxos.PaxosState;
 import org.apache.cassandra.service.paxos.cleanup.PaxosCleanupLocalCoordinator;
 import org.apache.cassandra.service.paxos.cleanup.PaxosRepairState;
 import org.apache.cassandra.service.snapshot.SnapshotManager;
+import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.streaming.StreamManager;
 import org.apache.cassandra.streaming.StreamResultFuture;
 import org.apache.cassandra.streaming.StreamState;
@@ -822,6 +823,7 @@ public class StorageService extends NotificationBroadcasterSupport implements IE
 
         if (isReplacing() && isReplacingSameAddress())
         {
+            StartupUpgrade.verifyReplacementOwner(ClusterMetadata.current());
             BootstrapAndReplace.gossipStateToHibernate(ClusterMetadata.current(), ClusterMetadata.currentNullable().myNodeId());
             Gossiper.instance.start(SystemKeyspace.incrementAndGetGeneration(), false);
         }
@@ -833,6 +835,9 @@ public class StorageService extends NotificationBroadcasterSupport implements IE
 
         Gossiper.instance.register(this);
         Gossiper.instance.addLocalApplicationState(ApplicationState.NET_VERSION, valueFactory.networkVersion());
+        if (StartupUpgrade.decision() != null && ClusterMetadataService.state() == ClusterMetadataService.State.GOSSIP)
+            Gossiper.instance.addLocalApplicationState(ApplicationState.UPGRADE_BASELINE,
+                                                       valueFactory.upgradeBaseline(StartupUpgrade.decision().profile.announcement()));
         Gossiper.instance.addLocalApplicationState(ApplicationState.SSTABLE_VERSIONS,
                                                    valueFactory.sstableVersions(sstablesTracker.versionsInUse()));
 

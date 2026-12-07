@@ -103,16 +103,18 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
     private final SslFallbackConnectionType sslConnectionType;
     private final OutboundConnectionSettings settings;
     private final Promise<Result<SuccessType>> resultPromise;
+    private final boolean discovery;
     private boolean isClosed;
 
     private OutboundConnectionInitiator(ConnectionType type, SslFallbackConnectionType sslConnectionType, OutboundConnectionSettings settings,
-                                        Promise<Result<SuccessType>> resultPromise)
+                                        Promise<Result<SuccessType>> resultPromise, boolean discovery)
     {
         this.type = type;
         this.sslConnectionType = sslConnectionType;
 
         this.settings = settings;
         this.resultPromise = resultPromise;
+        this.discovery = discovery;
     }
 
     /**
@@ -125,7 +127,7 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
     public static Future<Result<StreamingSuccess>> initiateStreaming(EventLoop eventLoop, OutboundConnectionSettings settings,
                                                                      SslFallbackConnectionType sslConnectionType)
     {
-        return new OutboundConnectionInitiator<StreamingSuccess>(STREAMING, sslConnectionType, settings, AsyncPromise.withExecutor(eventLoop))
+        return new OutboundConnectionInitiator<StreamingSuccess>(STREAMING, sslConnectionType, settings, AsyncPromise.withExecutor(eventLoop), false)
                .initiate(eventLoop);
     }
 
@@ -139,7 +141,14 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
     static Future<Result<MessagingSuccess>> initiateMessaging(EventLoop eventLoop, ConnectionType type, SslFallbackConnectionType sslConnectionType,
                                                               OutboundConnectionSettings settings, Promise<Result<MessagingSuccess>> result)
     {
-        return new OutboundConnectionInitiator<>(type, sslConnectionType, settings, result)
+        return new OutboundConnectionInitiator<>(type, sslConnectionType, settings, result, false)
+               .initiate(eventLoop);
+    }
+
+    static Future<Result<MessagingSuccess>> initiateDiscovery(EventLoop eventLoop, OutboundConnectionSettings settings)
+    {
+        return new OutboundConnectionInitiator<MessagingSuccess>(ConnectionType.URGENT_MESSAGES, SslFallbackConnectionType.SERVER_CONFIG,
+                                                                 settings, AsyncPromise.withExecutor(eventLoop), true)
                .initiate(eventLoop);
     }
 
@@ -150,7 +159,8 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
         if (!settings.authenticator.authenticate(settings.to.getAddress(), settings.to.getPort(), null, OUTBOUND_PRECONNECT))
         {
             // interrupt other connections, so they must attempt to re-authenticate
-            MessagingService.instance().interruptOutbound(settings.to);
+            if (!discovery)
+                MessagingService.instance().interruptOutbound(settings.to);
             logger.error("Authentication failed to " + settings.connectToId());
             return ImmediateFuture.failure(new IOException("Authentication failed to " + settings.connectToId()));
         }
@@ -238,7 +248,7 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
                     logger.trace("creating outbound netty SslContext: context={}, engine={}", sslContext.getClass().getName(), sslHandler.engine().getClass().getName());
                 pipeline.addFirst(SSL_HANDLER_NAME, sslHandler);
             }
-            pipeline.addLast("server-authentication", new ServerAuthenticationHandler(settings));
+            pipeline.addLast("server-authentication", new ServerAuthenticationHandler(settings, discovery));
 
             if (WIRETRACE)
                 pipeline.addLast("logger", new LoggingHandler(LogLevel.INFO));
@@ -276,10 +286,17 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
     static class ServerAuthenticationHandler extends ByteToMessageDecoder
     {
         final OutboundConnectionSettings settings;
+        private final boolean discovery;
 
         ServerAuthenticationHandler(OutboundConnectionSettings settings)
         {
+            this(settings, false);
+        }
+
+        ServerAuthenticationHandler(OutboundConnectionSettings settings, boolean discovery)
+        {
             this.settings = settings;
+            this.discovery = discovery;
         }
 
         @Override
@@ -290,7 +307,8 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
             if (!settings.authenticator.authenticate(settings.to.getAddress(), settings.to.getPort(), certificates, OUTBOUND))
             {
                 // interrupt other connections, so they must attempt to re-authenticate
-                MessagingService.instance().interruptOutbound(settings.to);
+                if (!discovery)
+                    MessagingService.instance().interruptOutbound(settings.to);
                 logger.error("Authentication failed to " + settings.connectToId());
 
                 // To release all the pending buffered data, replace authentication handler with discard handler.
@@ -382,7 +400,7 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
                                 break;
                         }
 
-                        result = (Result<SuccessType>) messagingSuccess(ctx.channel(), useMessagingVersion, frameEncoder.allocator());
+                        result = (Result<SuccessType>) messagingSuccess(ctx.channel(), useMessagingVersion, peerMessagingVersion, frameEncoder.allocator());
                     }
                     else
                     {
@@ -491,10 +509,12 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
         public static class MessagingSuccess extends Success<MessagingSuccess>
         {
             public final FrameEncoder.PayloadAllocator allocator;
-            MessagingSuccess(Channel channel, int messagingVersion, FrameEncoder.PayloadAllocator allocator)
+            public final int advertisedMaximum;
+            MessagingSuccess(Channel channel, int messagingVersion, int advertisedMaximum, FrameEncoder.PayloadAllocator allocator)
             {
                 super(channel, messagingVersion);
                 this.allocator = allocator;
+                this.advertisedMaximum = advertisedMaximum;
             }
         }
 
@@ -529,7 +549,7 @@ public class OutboundConnectionInitiator<SuccessType extends OutboundConnectionI
 
         boolean isSuccess() { return outcome == Outcome.SUCCESS; }
         public SuccessType success() { return (SuccessType) this; }
-        static MessagingSuccess messagingSuccess(Channel channel, int messagingVersion, FrameEncoder.PayloadAllocator allocator) { return new MessagingSuccess(channel, messagingVersion, allocator); }
+        static MessagingSuccess messagingSuccess(Channel channel, int messagingVersion, int advertisedMaximum, FrameEncoder.PayloadAllocator allocator) { return new MessagingSuccess(channel, messagingVersion, advertisedMaximum, allocator); }
         static StreamingSuccess streamingSuccess(Channel channel, int messagingVersion) { return new StreamingSuccess(channel, messagingVersion); }
 
         public Retry retry() { return (Retry) this; }

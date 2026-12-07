@@ -54,6 +54,7 @@ import org.apache.cassandra.io.util.DataOutputPlus;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.schema.TableMetadataRef;
 import org.apache.cassandra.service.CacheService;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.utils.JVMStabilityInspector;
 import org.apache.cassandra.utils.OutputHandler;
 import org.apache.cassandra.utils.Pair;
@@ -157,7 +158,7 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
 {
     public static final String NAME = "big";
 
-    private final Version latestVersion = new BigVersion(this, BigVersion.current_version);
+    private volatile Version latestVersion;
     private final BigTableReaderFactory readerFactory = new BigTableReaderFactory();
     private final BigTableWriterFactory writerFactory = new BigTableWriterFactory();
 
@@ -227,7 +228,12 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
     @Override
     public Version getLatestVersion()
     {
-        return latestVersion;
+        DatabaseDescriptor.requireStartupPolicy();
+        Version version = latestVersion;
+        String current = BigVersion.currentVersion();
+        if (version == null || !current.equals(version.toString()))
+            latestVersion = version = new BigVersion(this, current);
+        return version;
     }
 
     @Override
@@ -335,7 +341,7 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
         @Override
         public void skip(DataInputPlus input) throws IOException
         {
-            RowIndexEntry.Serializer.skipForCache(input, getInstance().latestVersion);
+            RowIndexEntry.Serializer.skipForCache(input, getInstance().getLatestVersion());
         }
 
         @Override
@@ -401,9 +407,18 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
 
     static class BigVersion extends Version
     {
-        public static final String current_version = DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? "nb" :
-                                                     DatabaseDescriptor.getStorageCompatibilityMode().isBefore(6) ? "oa" : "pa";
+        private static final String latest_supported_version = "pa";
         public static final String earliest_supported_version = "ma";
+
+        private static String currentVersion()
+        {
+            UpgradeProfile profile = DatabaseDescriptor.getStartupUpgradeProfile();
+            if (profile != null)
+                return profile.sstableVersion;
+            return DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? "nb"
+                 : DatabaseDescriptor.getStorageCompatibilityMode().isBefore(6) ? "oa"
+                 : latest_supported_version;
+        }
 
         // ma (3.0.0): swap bf hash order
         //             store rows natively
@@ -423,7 +438,6 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
         //  - Please add it to LegacySSTableTest
         //  - Please maybe add it to hasOriginatingHostId's regexp
 
-        private final boolean isLatestVersion;
         private final int correspondingMessagingVersion;
         private final boolean hasCommitLogLowerBound;
         private final boolean hasCommitLogIntervals;
@@ -450,8 +464,6 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
         {
             super(format, version);
 
-            isLatestVersion = version.compareTo(current_version) == 0;
-
             // Note that, we probably forgot to change that to 40 for N version, and therefore we cannot do it now.
             correspondingMessagingVersion = version.compareTo("oa") >= 0 ? MessagingService.VERSION_50 : MessagingService.VERSION_30;
 
@@ -476,7 +488,7 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
         @Override
         public boolean isLatestVersion()
         {
-            return isLatestVersion;
+            return version.equals(currentVersion());
         }
 
         @Override
@@ -578,13 +590,13 @@ public class BigFormat extends AbstractSSTableFormat<BigTableReader, BigTableWri
         @Override
         public boolean isCompatible()
         {
-            return version.compareTo(earliest_supported_version) >= 0 && version.charAt(0) <= current_version.charAt(0);
+            return version.compareTo(earliest_supported_version) >= 0 && version.charAt(0) <= latest_supported_version.charAt(0);
         }
 
         @Override
         public boolean isCompatibleForStreaming()
         {
-            return isCompatible() && version.charAt(0) == current_version.charAt(0);
+            return isCompatible() && version.charAt(0) == currentVersion().charAt(0);
         }
     }
 

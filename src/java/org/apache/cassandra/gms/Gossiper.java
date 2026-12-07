@@ -144,7 +144,6 @@ public class Gossiper implements IFailureDetectionEventListener, GossiperMBean, 
 
     private static final ScheduledExecutorPlus executor = executorFactory().scheduled("GossipTasks");
 
-    static final ApplicationState[] STATES = ApplicationState.values();
     static final List<String> DEAD_STATES = Arrays.asList(REMOVING_TOKEN, REMOVED_TOKEN, STATUS_LEFT, HIBERNATE);
     static ArrayList<String> SILENT_SHUTDOWN_STATES = new ArrayList<>();
     static

@@ -61,6 +61,7 @@ public enum ApplicationState
     SSTABLE_VERSIONS,
     DISK_USAGE,
     INDEX_STATUS,
+    UPGRADE_BASELINE, // Ordinal 21 is padding (X1) in the Cassandra 5.0 decoder.
     // DO NOT EDIT OR REMOVE PADDING STATES BELOW - only add new states above.  See CASSANDRA-16484
     X1,
     X2,

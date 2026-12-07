@@ -151,6 +151,7 @@ public abstract class CommitLogSegment
      */
     CommitLogSegment(AbstractCommitLogSegmentManager manager, ThrowingFunction<Path, FileChannel, IOException> channelFactory)
     {
+        DatabaseDescriptor.requireStartupPolicy();
         this.manager = manager;
 
         id = getNextId();
