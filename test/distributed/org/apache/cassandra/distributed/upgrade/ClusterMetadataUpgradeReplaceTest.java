@@ -43,6 +43,8 @@ public class ClusterMetadataUpgradeReplaceTest extends UpgradeTestBase
         .setup((cluster) -> {
             cluster.schemaChange(withKeyspace("ALTER KEYSPACE %s WITH replication = {'class': 'SimpleStrategy', 'replication_factor':2}"));
             cluster.schemaChange("CREATE TABLE " + KEYSPACE + ".tbl (pk int, ck int, v int, PRIMARY KEY (pk, ck))");
+            for (int node = 1; node <= cluster.size(); node++)
+                cluster.get(node).flush("system");
         })
         .runAfterClusterUpgrade((cluster) -> {
             try (UpgradeBaselineObservation observation = new UpgradeBaselineObservation(cluster))
