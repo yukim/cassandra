@@ -24,6 +24,7 @@ Set U2_1_BYTEMAN_AGENT to the existing Byteman agent jar for U2.1 fault injectio
 import hashlib
 import json
 import os
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -185,6 +186,12 @@ class TestUpgradeBaselineProcess(Tester):
     def test_u21_first_upgrade_and_restart(self):
         try:
             first, source, *_ = self.setup_fixture("u21-process-first-upgrade")
+            # A surviving peer can attempt ordinary traffic while the target's temporary listener is active.
+            address = re.escape(first.address())
+            self.fixture_dtest_setup.ignore_log_patterns = (
+                rf"/127\.0\.0\.\d+:7000->/{address}:7000-URGENT_MESSAGES-\[no-channel\] failed to connect"
+                r".*java\.nio\.channels\.ClosedChannelException",
+            )
             self._u21_seed_data(source)
             first.set_configuration_options({"storage_compatibility_mode": "NONE"})
             self.upgrade(first)
@@ -219,18 +226,86 @@ class TestUpgradeBaselineProcess(Tester):
             self._u21_seed_data(source)
             first.stop(wait_other_notice=True)
             before = self._u21_storage_digests(first)
+            membership_before = self._u21_gossip_membership(source)
             first.set_install_dir(install_dir=self.target)
             first.set_configuration_options({"storage_compatibility_mode": "NONE", **target_options})
             startup_exit = self._u21_foreground_exit(first)
             assert startup_exit != 0
             assert first.grep_log(reason, filename="system.log")
-            self.fixture_dtest_setup.ignore_log_patterns = (rf"Cannot establish startup compatibility baseline.*{reason}",)
+            self.fixture_dtest_setup.ignore_log_patterns = (rf"Cannot establish startup compatibility baseline.*{re.escape(reason)}",)
             assert self._u21_storage_digests(first) == before
             assert not list(Path(first.get_path()).glob("data*/upgrade-baseline"))
             session = self.patient_cql_connection(source)
             select = SimpleStatement("SELECT v FROM baseline.data WHERE k=1", consistency_level=ConsistencyLevel.LOCAL_QUORUM)
             assert session.execute(select).one().v == 17
-            self.finish("explicit_rejection", startup_exit=startup_exit, preserved_files=len(before))
+            assert self._u21_gossip_membership(source) == membership_before
+            self.finish("explicit_rejection", startup_exit=startup_exit, preserved_files=len(before),
+                        survivor_membership=membership_before)
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    def test_u21_reject_uncorroborated_discovery(self):
+        try:
+            agent = Path(os.environ["U2_1_BYTEMAN_AGENT"]).resolve(strict=True)
+            first, source, *_ = self.setup_fixture("u21-process-shadow-ack")
+            self._u21_seed_data(source)
+            first.stop(wait_other_notice=True)
+            before = self._u21_storage_digests(first)
+            first.set_install_dir(install_dir=self.target)
+            first.set_configuration_options({"storage_compatibility_mode": "NONE"})
+            reason = "missing validated source profile evidence"
+            self.fixture_dtest_setup.ignore_log_patterns = (rf"Cannot establish startup compatibility baseline.*{reason}",)
+            logs = Path(first.get_path()) / "logs"
+            exits = {}
+            for name, target_class, method, location, action, observation in (
+                ("stale", "net.StartupGossipProbe", "receive", "AFTER WRITE $timestamp",
+                 "$timestamp = $timestamp - 60000", "before this probe"),
+                ("mismatched", "net.StartupGossipProbe", "accepts", "AT ENTRY",
+                 '$2 = $2 + 1; traceln("Injected mismatched responder maximum")', "Injected mismatched responder maximum"),
+                ("uncorroborated", "gms.GossipDigestAck", "deserializeShadow", "AT EXIT",
+                 "$!.getEndpointStateMap().clear()", "without the responder's shadow state"),
+            ):
+                rule = self.output / f"{name}.btm"
+                rule.write_text(f"""RULE U2.1 {name} shadow reply
+CLASS org.apache.cassandra.{target_class}
+METHOD {method}
+{location}
+IF true
+DO {action}
+ENDRULE
+RULE U2.1 early commit log allocation
+CLASS org.apache.cassandra.db.commitlog.CommitLogSegment
+METHOD <init>
+AT ENTRY
+IF true
+DO traceln("Unexpected commit-log segment allocation")
+ENDRULE
+RULE U2.1 early system schema write
+CLASS org.apache.cassandra.schema.SchemaKeyspace
+METHOD saveSystemKeyspacesSchema
+AT ENTRY
+IF true
+DO traceln("Unexpected system schema write")
+ENDRULE
+""", encoding="utf-8")
+                previous_logs = set(logs.glob("startup-*-stdout.log"))
+                exits[name] = self._u21_foreground_exit(first, [f"-javaagent:{agent}=script:{rule}",
+                                                              "-Dcassandra.shadow_round_timeout_millis=4000"])
+                assert exits[name] == 3
+                assert first.grep_log(reason, filename="system.log")
+                startup_log, = set(logs.glob("startup-*-stdout.log")) - previous_logs
+                contents = startup_log.read_text(encoding="utf-8")
+                if name == "mismatched":
+                    assert observation in contents
+                else:
+                    assert first.grep_log(observation, filename="debug.log")
+                assert "Unexpected commit-log segment allocation" not in contents
+                assert "Unexpected system schema write" not in contents
+                assert "Starting listening for CQL clients" not in contents
+                assert self._u21_storage_digests(first) == before
+                assert not list(Path(first.get_path()).glob("data*/upgrade-baseline"))
+            self.finish("explicit_rejection", startup_exits=exits, preserved_files=len(before))
         finally:
             if hasattr(self, "output"):
                 self.evidence()
@@ -347,13 +422,31 @@ ENDRULE
     def _u21_inventory(self, nodes):
         members = {}
         for node in nodes:
-            local = self.patient_cql_connection(node).execute(
+            local = self.patient_exclusive_cql_connection(node).execute(
                 "SELECT host_id, tokens, release_version, cluster_name, partitioner FROM system.local").one()
             members[f"{node.address()}:7000"] = {"host_id": str(local.host_id), "tokens": sorted(local.tokens),
                                                   "release": local.release_version, "advertised_maximum": 12}
+        assert len({member["host_id"] for member in members.values()}) == len(nodes), members
         return {"version": 1, "captured_at": datetime.now(timezone.utc).isoformat(),
                 "cluster": local.cluster_name, "partitioner": local.partitioner,
                 "profile": "CASSANDRA_5_0_LEGACY", "members": members}
+
+    def _u21_gossip_membership(self, node):
+        status, gossip = self.command(node, "gossipinfo")
+        assert status == 0
+        members = {}
+        for line in gossip.splitlines():
+            if line.startswith("/"):
+                states = members.setdefault(line, [])
+            elif line.strip().startswith(("generation:", "HOST_ID:")):
+                states.append(line.strip())
+        assert len(members) == 4 and all(len(states) == 2 for states in members.values()), gossip
+        session = self.patient_exclusive_cql_connection(node)
+        local = session.execute("SELECT host_id, tokens FROM system.local").one()
+        peers = session.execute("SELECT host_id, tokens FROM system.peers_v2")
+        tokens = {str(row.host_id): sorted(row.tokens) for row in [local, *peers]}
+        assert len(tokens) == 4
+        return {"gossip": members, "tokens": tokens}
 
     @staticmethod
     def _u21_foreground_exit(node, jvm_args=None):
