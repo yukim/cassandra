@@ -46,6 +46,7 @@ import org.apache.cassandra.db.commitlog.CommitLogDescriptor;
 import org.apache.cassandra.db.commitlog.CommitLogReadHandler;
 import org.apache.cassandra.db.commitlog.CommitLogReader;
 import org.apache.cassandra.db.marshal.Int32Type;
+import org.apache.cassandra.distributed.Cluster;
 import org.apache.cassandra.distributed.Constants;
 import org.apache.cassandra.distributed.api.ConsistencyLevel;
 import org.apache.cassandra.distributed.api.Feature;
@@ -62,6 +63,7 @@ import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.locator.InetAddressAndPort;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.security.EncryptionContext;
+import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.tcm.ClusterMetadataService;
@@ -79,6 +81,29 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
 {
     private static final String TABLE = KEYSPACE + ".baseline";
     private static final String SELECT = "SELECT v FROM " + TABLE + " WHERE k = 1";
+
+    @Test
+    public void rejectsOrphanedArtifactsWithoutLocalIdentity() throws Throwable
+    {
+        Map<String, String> artifacts = Map.of("hints_directory", "8b6b84a3-e4eb-4250-a5a1-7c51ad440fc7-1-2.hints",
+                                              "cdc_raw_directory", "CommitLog-7-1.log");
+        for (Map.Entry<String, String> entry : artifacts.entrySet())
+        {
+            try (Cluster cluster = Cluster.build(1).withConfig(config -> config.with(Feature.NETWORK, Feature.GOSSIP)).createWithoutStarting())
+            {
+                IInvokableInstance node = cluster.get(1);
+                Path directory = Path.of(node.config().getString(entry.getKey()));
+                Files.createDirectories(directory);
+                Path artifact = directory.resolve(entry.getValue());
+                byte[] contents = { 0, 0, 0, 2 };
+                Files.write(artifact, contents);
+                assertThatThrownBy(node::startup).hasStackTraceContaining("system.local does not establish this node's host ID");
+                assertArrayEquals(contents, Files.readAllBytes(artifact));
+                Path commitlog = Path.of(node.config().getString("commitlog_directory"));
+                assertTrue(fileDigests(commitlog).isEmpty());
+            }
+        }
+    }
 
     @Test
     public void adoptsBeforeWritingAndReusesOnRestart() throws Throwable
@@ -172,6 +197,17 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
             assertTrue(Files.isRegularFile(baseline));
             assertEquals("CASSANDRA_5_0_LEGACY", target.callOnInstance(() -> StartupUpgrade.decision().profile.name()));
             assertEquals(2, node.coordinator().execute(SELECT, ConsistencyLevel.ALL)[0][0]);
+
+            node.shutdown().get();
+            Files.delete(baseline);
+            Path system = baseline.getParent().resolve("system");
+            Map<Path, String> before = fileDigests(system, commitlog);
+            ((IInvokableInstance) cluster.get(2)).runOnInstance(() -> Gossiper.instance.addLocalApplicationState(
+                ApplicationState.UPGRADE_BASELINE, StorageService.instance.valueFactory.upgradeBaseline("different-policy")));
+            node.config().set(Constants.KEY_DTEST_FULL_STARTUP, false);
+            assertThatThrownBy(node::startup).hasStackTraceContaining("live target baseline differs");
+            assertEquals(before, fileDigests(system, commitlog));
+            assertFalse(Files.exists(baseline));
         }).run();
     }
 

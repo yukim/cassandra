@@ -73,6 +73,8 @@ import static org.apache.cassandra.utils.Clock.Global.nowInSeconds;
 final class StartupDiskEvidence
 {
     private final List<Path> dataFiles = new ArrayList<>();
+    private final List<Path> commitLogs = new ArrayList<>();
+    private final List<Path> hints = new ArrayList<>();
     boolean hasCms;
     boolean hasDiskState;
     boolean bootstrapped;
@@ -114,9 +116,19 @@ final class StartupDiskEvidence
                 }
             }
         }
-        evidence.hasDiskState = !evidence.dataFiles.isEmpty() ||
-                                children(File.getPath(DatabaseDescriptor.getCommitLogLocation())).stream()
-                                        .anyMatch(path -> CommitLogDescriptor.isValid(path.getFileName().toString()));
+        Set<Path> commitLogDirectories = new HashSet<>();
+        commitLogDirectories.add(File.getPath(DatabaseDescriptor.getCommitLogLocation()));
+        String cdcDirectory = DatabaseDescriptor.getCDCLogLocation();
+        if (cdcDirectory != null)
+            commitLogDirectories.add(File.getPath(cdcDirectory));
+        for (Path directory : commitLogDirectories)
+            children(directory).stream().filter(path -> CommitLogDescriptor.isValid(path.getFileName().toString()))
+                    .forEach(evidence.commitLogs::add);
+        children(DatabaseDescriptor.getHintsDirectory().toPath()).stream()
+                .filter(path -> path.getFileName().toString().endsWith(".hints"))
+                .forEach(evidence.hints::add);
+
+        evidence.hasDiskState = !evidence.dataFiles.isEmpty() || !evidence.commitLogs.isEmpty() || !evidence.hints.isEmpty();
         evidence.readSystemIdentity();
         return evidence;
     }
@@ -247,33 +259,19 @@ final class StartupDiskEvidence
                 throw new IOException("SSTable " + path + " is outside the " + profile + " envelope");
         }
 
-        Set<Path> commitLogDirectories = Set.of(File.getPath(DatabaseDescriptor.getCommitLogLocation()));
-        if (DatabaseDescriptor.isCDCEnabled())
+        for (Path path : commitLogs)
         {
-            commitLogDirectories = new HashSet<>(commitLogDirectories);
-            commitLogDirectories.add(File.getPath(DatabaseDescriptor.getCDCLogLocation()));
-        }
-        for (Path directory : commitLogDirectories)
-        {
-            for (Path path : children(directory))
+            try (FileInputStreamPlus in = new FileInputStreamPlus(path))
             {
-                String name = path.getFileName().toString();
-                if (!CommitLogDescriptor.isValid(name))
-                    continue;
-                try (FileInputStreamPlus in = new FileInputStreamPlus(path))
-                {
-                    CommitLogDescriptor header = CommitLogDescriptor.readHeader(in, DatabaseDescriptor.getEncryptionContext());
-                    CommitLogDescriptor fileName = CommitLogDescriptor.fromFileName(name);
-                    if (header == null || header.version != fileName.version || header.id != fileName.id
-                        || header.version > profile.commitLogVersion)
-                        throw new IOException("Commit log " + path + " has an invalid or unsupported header for " + profile);
-                }
+                CommitLogDescriptor header = CommitLogDescriptor.readHeader(in, DatabaseDescriptor.getEncryptionContext());
+                CommitLogDescriptor fileName = CommitLogDescriptor.fromFileName(path.getFileName().toString());
+                if (header == null || header.version != fileName.version || header.id != fileName.id
+                    || header.version > profile.commitLogVersion)
+                    throw new IOException("Commit log " + path + " has an invalid or unsupported header for " + profile);
             }
         }
-        for (Path path : children(DatabaseDescriptor.getHintsDirectory().toPath()))
+        for (Path path : hints)
         {
-            if (!path.getFileName().toString().endsWith(".hints"))
-                continue;
             int version = HintsDescriptor.readStartupVersion(path);
             if (version > profile.hintsVersion)
                 throw new IOException("Hints file " + path + " uses descriptor " + version + "; " + profile
