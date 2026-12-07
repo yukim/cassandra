@@ -38,12 +38,11 @@ import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Selecti
 import org.apache.cassandra.utils.CassandraVersion;
 
 import static org.apache.cassandra.service.upgrade.UpgradeProfile.CASSANDRA_5_0_LEGACY;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
 
 public class StartupCompatibilityBaselineTest
 {
@@ -73,6 +72,18 @@ public class StartupCompatibilityBaselineTest
         assertSame(first, resolve(target, membership, allTarget, null, null, first));
         rejects("missing validated source profile evidence", () -> resolve(target, membership, allTarget, null, null, null));
         rejects("requires corroboration", () -> resolve(target, membership, Map.of(), null, null, first));
+    }
+
+    @Test
+    public void recoversFromDirectTargetBaselineEvidence()
+    {
+        Map<InetAddressAndPort, Observation> allTarget =
+            Map.of(peer, new Observation(peerMember, target, 12, CASSANDRA_5_0_LEGACY.announcement()));
+        assertEquals(CASSANDRA_5_0_LEGACY, resolve(target, membership, allTarget, null, null, null).profile);
+
+        Map<InetAddressAndPort, Observation> wrongPolicy =
+            Map.of(peer, new Observation(peerMember, target, 12, "1:CASSANDRA_5_0_LEGACY:2:other"));
+        rejects("live target baseline differs", () -> resolve(target, membership, wrongPolicy, null, null, null));
     }
 
     @Test
@@ -148,8 +159,8 @@ public class StartupCompatibilityBaselineTest
 
         original[10] ^= 1;
         Files.write(file, original);
-        assertTrue(assertThrows(IOException.class, store::read).getMessage().contains("checksum"));
-        assertThrows(IOException.class, () -> store.publish(first));
+        assertThatThrownBy(store::read).isInstanceOf(IOException.class).hasMessageContaining("checksum");
+        assertThatThrownBy(() -> store.publish(first)).isInstanceOf(IOException.class).hasMessageContaining("checksum");
         assertArrayEquals(original, Files.readAllBytes(file));
     }
 
@@ -168,7 +179,6 @@ public class StartupCompatibilityBaselineTest
 
     private static void rejects(String reason, Runnable startup)
     {
-        ConfigurationException failure = assertThrows(ConfigurationException.class, startup::run);
-        assertTrue(failure.getMessage(), failure.getMessage().contains(reason));
+        assertThatThrownBy(startup::run).isInstanceOf(ConfigurationException.class).hasMessageContaining(reason);
     }
 }

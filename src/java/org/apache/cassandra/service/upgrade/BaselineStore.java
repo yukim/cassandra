@@ -100,6 +100,7 @@ final class BaselineStore
             String partitioner = in.readUTF();
             InetAddressAndPort local = InetAddressAndPort.getByName(in.readUTF());
             String inventoryDigest = in.readBoolean() ? in.readUTF() : null;
+            boolean replacement = in.readBoolean();
             int size = readCount(in);
             Map<InetAddressAndPort, Member> members = new HashMap<>();
             Set<InetAddressAndPort> live = new TreeSet<>();
@@ -119,7 +120,7 @@ final class BaselineStore
             }
             if (in.read() != -1)
                 throw new IOException("Trailing fields in baseline " + file);
-            return new Decision(profile, revision, selection, cluster, partitioner, local, members, inventoryDigest, live);
+            return new Decision(profile, revision, selection, cluster, partitioner, local, members, inventoryDigest, live, replacement);
         }
         catch (IllegalArgumentException e)
         {
@@ -197,6 +198,7 @@ final class BaselineStore
             out.writeBoolean(decision.inventoryDigest != null);
             if (decision.inventoryDigest != null)
                 out.writeUTF(decision.inventoryDigest);
+            out.writeBoolean(decision.replacement);
             out.writeInt(decision.membership.size());
             for (Map.Entry<InetAddressAndPort, Member> entry : new TreeMap<>(decision.membership).entrySet())
             {

@@ -44,6 +44,7 @@ import org.apache.cassandra.locator.InetAddressAndPort;
 import org.apache.cassandra.locator.Replica;
 import org.apache.cassandra.metrics.MessagingMetrics;
 import org.apache.cassandra.service.AbstractWriteResponseHandler;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.tcm.ClusterMetadata;
 import org.apache.cassandra.utils.ExecutorUtils;
 import org.apache.cassandra.utils.FBUtilities;
@@ -271,8 +272,8 @@ public class MessagingService extends MessagingServiceMBeanImpl implements Messa
     // we want to use a modified behavior for the tools and clients - that is, since they are not running a server, they
     // should not need to run in a compatibility mode. They should be able to connect to the server regardless whether
     // it uses messaving version 4 or 5
-    public static final Version current = currentVersion();
-    public static final int current_version = current.value;
+    public static volatile Version current = currentVersion();
+    public static volatile int current_version = current.value;
     static AcceptVersions accept_messaging;
     static AcceptVersions accept_streaming;
     static
@@ -312,6 +313,15 @@ public class MessagingService extends MessagingServiceMBeanImpl implements Messa
         return DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? Version.VERSION_40 : Version.VERSION_60;
     }
 
+    public static void installStartupVersions(UpgradeProfile profile)
+    {
+        current = currentVersion();
+        current_version = current.value;
+        accept_messaging = profile == null ? new AcceptVersions(minimum_version, current_version)
+                                           : new AcceptVersions(profile.minProtocol, profile.maxProtocol);
+        accept_streaming = new AcceptVersions(current_version, current_version);
+    }
+
     private static class MSHandle
     {
         public static final MessagingService instance = new MessagingService(false);
@@ -319,6 +329,7 @@ public class MessagingService extends MessagingServiceMBeanImpl implements Messa
 
     public static MessagingService instance()
     {
+        DatabaseDescriptor.requireStartupPolicy();
         return MSHandle.instance;
     }
 

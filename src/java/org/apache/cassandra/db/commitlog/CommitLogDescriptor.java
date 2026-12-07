@@ -42,6 +42,7 @@ import org.apache.cassandra.io.FSReadError;
 import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.io.util.FileInputStreamPlus;
 import org.apache.cassandra.net.MessagingService;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.security.EncryptionContext;
 import org.apache.cassandra.utils.JsonUtils;
 
@@ -70,9 +71,15 @@ public class CommitLogDescriptor
      * Note: make sure to handle {@link #getMessagingVersion()}
      */
     @VisibleForTesting
-    public static final int current_version = DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? VERSION_40 : VERSION_60;
+    public static int currentVersion()
+    {
+        UpgradeProfile profile = DatabaseDescriptor.getStartupUpgradeProfile();
+        if (profile != null)
+            return profile.commitLogVersion;
+        return DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? VERSION_40 : VERSION_60;
+    }
 
-    final int version;
+    public final int version;
     public final long id;
     public final ParameterizedClass compression;
     private final EncryptionContext encryptionContext;
@@ -87,7 +94,7 @@ public class CommitLogDescriptor
 
     public CommitLogDescriptor(long id, ParameterizedClass compression, EncryptionContext encryptionContext)
     {
-        this(current_version, id, compression, encryptionContext);
+        this(currentVersion(), id, compression, encryptionContext);
     }
 
     public static void writeHeader(ByteBuffer out, CommitLogDescriptor descriptor)
@@ -217,6 +224,11 @@ public class CommitLogDescriptor
     }
 
     public int getMessagingVersion()
+    {
+        return messagingVersion(version);
+    }
+
+    static int messagingVersion(int version)
     {
         switch (version)
         {

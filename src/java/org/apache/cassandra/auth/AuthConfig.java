@@ -39,6 +39,7 @@ public final class AuthConfig
     private static final Logger logger = LoggerFactory.getLogger(AuthConfig.class);
 
     private static boolean initialized;
+    private static boolean discoveryAuthenticatorPrepared;
 
     /**
      * Resets the initialized flag, enabling AuthConfig to be reconfigured multiple times within a single
@@ -48,6 +49,23 @@ public final class AuthConfig
     static void reset()
     {
         initialized = false;
+        discoveryAuthenticatorPrepared = false;
+    }
+
+    /** Configure the one authenticator needed by the pre-write discovery transport. */
+    public static void prepareInternodeAuthentication()
+    {
+        applyInternodeAuthenticator(DatabaseDescriptor.getRawConfig());
+        DatabaseDescriptor.getInternodeAuthenticator().validateConfiguration();
+        discoveryAuthenticatorPrepared = true;
+    }
+
+    private static void applyInternodeAuthenticator(Config config)
+    {
+        IInternodeAuthenticator authenticator = authInstantiate(config.internode_authenticator,
+                                                                IInternodeAuthenticator.class,
+                                                                AllowAllInternodeAuthenticator.class);
+        DatabaseDescriptor.setInternodeAuthenticator(authenticator);
     }
 
     public static void applyAuth()
@@ -113,10 +131,8 @@ public final class AuthConfig
 
         // authenticator
 
-        IInternodeAuthenticator internodeAuthenticator = authInstantiate(conf.internode_authenticator,
-                                                                         IInternodeAuthenticator.class,
-                                                                         AllowAllInternodeAuthenticator.class);
-        DatabaseDescriptor.setInternodeAuthenticator(internodeAuthenticator);
+        if (!discoveryAuthenticatorPrepared)
+            applyInternodeAuthenticator(conf);
 
         // network authorizer
 
@@ -153,7 +169,8 @@ public final class AuthConfig
         defaultRoleInitializer.validateConfiguration();
         networkAuthorizer.validateConfiguration();
         cidrAuthorizer.validateConfiguration();
-        DatabaseDescriptor.getInternodeAuthenticator().validateConfiguration();
+        if (!discoveryAuthenticatorPrepared)
+            DatabaseDescriptor.getInternodeAuthenticator().validateConfiguration();
     }
 
     @VisibleForTesting

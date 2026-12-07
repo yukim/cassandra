@@ -17,6 +17,10 @@
  */
 package org.apache.cassandra.service.upgrade;
 
+import java.nio.charset.StandardCharsets;
+
+import com.google.common.hash.Hashing;
+
 import org.apache.cassandra.utils.StorageCompatibilityMode;
 
 /** The write policy for a qualified source deployment. Revisions have immutable semantics. */
@@ -32,6 +36,7 @@ public enum UpgradeProfile
     public final int hintsVersion;
     public final int minProtocol;
     public final int maxProtocol;
+    private final String announcement;
 
     UpgradeProfile(int revision, StorageCompatibilityMode storageMode, String sstableFormat, String sstableVersion,
                    int commitLogVersion, int hintsVersion, int minProtocol, int maxProtocol)
@@ -44,5 +49,16 @@ public enum UpgradeProfile
         this.hintsVersion = hintsVersion;
         this.minProtocol = minProtocol;
         this.maxProtocol = maxProtocol;
+
+        String definition = String.join(":", name(), Integer.toString(revision), storageMode.name(), sstableFormat, sstableVersion,
+                                        Integer.toString(commitLogVersion), Integer.toString(hintsVersion),
+                                        Integer.toString(minProtocol), Integer.toString(maxProtocol));
+        announcement = "1:" + name() + ':' + revision + ':' + Hashing.sha256().hashString(definition, StandardCharsets.UTF_8);
     }
+
+    public String announcement()
+    {
+        return announcement;
+    }
+
 }

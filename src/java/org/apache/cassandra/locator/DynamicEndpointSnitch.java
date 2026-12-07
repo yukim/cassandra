@@ -266,7 +266,7 @@ public class DynamicEndpointSnitch implements NodeProximity, LatencySubscribers.
     @VisibleForTesting
     public void updateScores() // this is expensive
     {
-        if (!StorageService.instance.isInitialized())
+        if (!DatabaseDescriptor.isStartupPolicyInstalled() || !StorageService.instance.isInitialized())
             return;
         if (!registered)
         {

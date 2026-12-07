@@ -148,6 +148,7 @@ import org.apache.cassandra.service.paxos.PaxosState;
 import org.apache.cassandra.service.paxos.uncommitted.UncommittedTableData;
 import org.apache.cassandra.service.reads.thresholds.CoordinatorWarnings;
 import org.apache.cassandra.service.snapshot.SnapshotManager;
+import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.service.writes.thresholds.CoordinatorWriteWarnings;
 import org.apache.cassandra.streaming.StreamManager;
 import org.apache.cassandra.streaming.StreamReceiveTask;
@@ -602,7 +603,7 @@ public class Instance extends IsolatedExecutor implements IInvokableInstance
 
     public int getMessagingVersion()
     {
-        if (DatabaseDescriptor.isDaemonInitialized())
+        if (DatabaseDescriptor.isStartupPolicyInstalled())
             return MessagingService.current_version;
         else
             return 0;
@@ -611,7 +612,7 @@ public class Instance extends IsolatedExecutor implements IInvokableInstance
     @Override
     public void setMessagingVersion(InetSocketAddress endpoint, int version)
     {
-        if (DatabaseDescriptor.isDaemonInitialized())
+        if (DatabaseDescriptor.isStartupPolicyInstalled())
             MessagingService.instance().versions.set(toCassandraInetAddressAndPort(endpoint), version);
         else
             inInstancelogger.warn("Skipped setting messaging version for {} to {} as daemon not initialized yet. Stacktrace attached for debugging.",
@@ -785,7 +786,8 @@ public class Instance extends IsolatedExecutor implements IInvokableInstance
         DistributedTestInitialLocationProvider.assign(config.networkTopology());
         if (config.has(JMX))
             setupMbeanWrapper();
-        DatabaseDescriptor.daemonInitialization();
+        DatabaseDescriptor.daemonInitializationForStartup();
+        StartupUpgrade.prepare(config.has(NETWORK), true);
         if (config.has(JMX))
             startJmx();
         LoggingSupportFactory.getLoggingSupport().onStartup();

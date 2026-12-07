@@ -49,6 +49,7 @@ import org.apache.cassandra.io.util.DataOutputPlus;
 import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.io.util.FileInputStreamPlus;
 import org.apache.cassandra.net.MessagingService;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.schema.CompressionParams;
 import org.apache.cassandra.security.EncryptionContext;
 import org.apache.cassandra.serializers.MarshalException;
@@ -63,7 +64,7 @@ import static org.apache.cassandra.utils.FBUtilities.updateChecksumInt;
  *
  * Written in the beginning of each hints file.
  */
-final class HintsDescriptor
+public final class HintsDescriptor
 {
     private static final Logger logger = LoggerFactory.getLogger(HintsDescriptor.class);
 
@@ -71,7 +72,19 @@ final class HintsDescriptor
     static final int VERSION_40 = 2;
     static final int VERSION_50 = 3;
     static final int VERSION_60 = 4;
-    static final int CURRENT_VERSION = DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? VERSION_40 : VERSION_60;
+    static int currentVersion()
+    {
+        UpgradeProfile profile = DatabaseDescriptor.getStartupUpgradeProfile();
+        if (profile != null)
+            return profile.hintsVersion;
+        return DatabaseDescriptor.getStorageCompatibilityMode().isBefore(5) ? VERSION_40 : VERSION_60;
+    }
+
+    static int writeMessagingVersion()
+    {
+        DatabaseDescriptor.requireStartupPolicy();
+        return messagingVersion(currentVersion());
+    }
 
     static final String COMPRESSION = "compression";
     static final String ENCRYPTION = "encryption";
@@ -120,12 +133,12 @@ final class HintsDescriptor
 
     HintsDescriptor(UUID hostId, long timestamp, ImmutableMap<String, Object> parameters)
     {
-        this(hostId, CURRENT_VERSION, timestamp, parameters);
+        this(hostId, currentVersion(), timestamp, parameters);
     }
 
     HintsDescriptor(UUID hostId, long timestamp)
     {
-        this(hostId, CURRENT_VERSION, timestamp, ImmutableMap.<String, Object>of());
+        this(hostId, currentVersion(), timestamp, ImmutableMap.<String, Object>of());
     }
 
     @SuppressWarnings("unchecked")
@@ -269,6 +282,19 @@ final class HintsDescriptor
     static boolean isHintFileName(Path path)
     {
         return pattern.matcher(path.getFileName().toString()).matches();
+    }
+
+    /** Read and validate an existing header without touching the hints catalog. */
+    public static int readStartupVersion(Path path) throws IOException
+    {
+        try (FileInputStreamPlus in = new FileInputStreamPlus(path))
+        {
+            HintsDescriptor descriptor = deserialize(in);
+            if (!descriptor.hintsFileName.equals(path.getFileName().toString())
+                || descriptor.version < VERSION_30)
+                throw new IOException("Invalid hints descriptor in " + path);
+            return descriptor.version;
+        }
     }
 
     static Optional<HintsDescriptor> readFromFileQuietly(Path path)

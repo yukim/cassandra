@@ -2904,6 +2904,18 @@ max_security_label_length: 48
 #
 storage_compatibility_mode: NONE
 
+# Optional source profile for a verified 5.0 gossip-backed rolling upgrade.
+# The resolved profile controls this node's storage and internode compatibility until CMS takes over.
+# upgrade_bootstrap_profile: CASSANDRA_5_0_LEGACY
+#
+# Optional absolute path to a version 1 deployment inventory in JSON. Capture effective source settings
+# before taking nodes offline and keep them stable while using the inventory. The inventory contains
+# version, captured_at (an ISO-8601 instant), cluster, partitioner, profile, and a members object keyed
+# by endpoint (address and storage port). Each member records host_id, release, advertised_maximum and tokens.
+# For same-address replacement, replacement_fence records endpoint, host_id, established_at and a reference
+# to the externally established fence that prevents the previous process or disk from rejoining.
+# upgrade_bootstrap_evidence_file: /etc/cassandra/upgrade-inventory.json
+
 #accord:
 #  # Enables the execution of Accord (multi-key) transactions on this node.
 #  enabled: false

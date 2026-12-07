@@ -76,13 +76,20 @@ public final class StartupCompatibilityBaseline
         public final Member member;
         public final CassandraVersion release;
         public final int advertisedMaximum;
+        public final String baseline;
+
+        public Observation(Member member, CassandraVersion release, int advertisedMaximum)
+        {
+            this(member, release, advertisedMaximum, null);
+        }
 
         /** A live observation must describe the responding endpoint itself. */
-        public Observation(Member member, CassandraVersion release, int advertisedMaximum)
+        public Observation(Member member, CassandraVersion release, int advertisedMaximum, String baseline)
         {
             this.member = Objects.requireNonNull(member);
             this.release = Objects.requireNonNull(release);
             this.advertisedMaximum = advertisedMaximum;
+            this.baseline = baseline;
         }
     }
 
@@ -116,10 +123,11 @@ public final class StartupCompatibilityBaseline
         public final Map<InetAddressAndPort, Member> membership;
         public final String inventoryDigest;
         public final Set<InetAddressAndPort> liveEvidence;
+        public final boolean replacement;
 
         Decision(UpgradeProfile profile, int revision, Selection selection, String cluster, String partitioner,
                  InetAddressAndPort localEndpoint, Map<InetAddressAndPort, Member> membership, String inventoryDigest,
-                 Set<InetAddressAndPort> liveEvidence)
+                 Set<InetAddressAndPort> liveEvidence, boolean replacement)
         {
             this.profile = Objects.requireNonNull(profile);
             if (revision != profile.revision)
@@ -134,6 +142,7 @@ public final class StartupCompatibilityBaseline
                 throw reject("decision lacks a local member identity");
             this.inventoryDigest = inventoryDigest;
             this.liveEvidence = Set.copyOf(liveEvidence);
+            this.replacement = replacement;
         }
     }
 
@@ -180,6 +189,8 @@ public final class StartupCompatibilityBaseline
             else if (!targetRelease.equals(observation.release) || observation.advertisedMaximum != profile.maxProtocol)
                 throw reject("unexpected live release or advertised protocol at " + endpoint
                              + " (" + observation.release + ", " + observation.advertisedMaximum + ')');
+            else if (observation.baseline != null && !profile.announcement().equals(observation.baseline))
+                throw reject("live target baseline differs from " + profile + " revision " + profile.revision + " at " + endpoint);
         }
 
         if (inventory != null)
@@ -208,6 +219,8 @@ public final class StartupCompatibilityBaseline
                 || !cluster.equals(retained.cluster) || !partitioner.equals(retained.partitioner)
                 || !localEndpoint.equals(retained.localEndpoint) || !expected.equals(retained.membership))
                 throw reject("retained baseline differs from the observed deployment or local owner");
+            if (replacing && !retained.replacement)
+                throw reject("retained baseline belongs to the original member at " + localEndpoint);
             if (expected.size() > 1 && liveEndpoints.isEmpty())
                 throw reject("retained baseline requires corroboration from a surviving member");
             return retained;
@@ -215,14 +228,14 @@ public final class StartupCompatibilityBaseline
 
         Map<InetAddressAndPort, Member> remote = new HashMap<>(expected);
         remote.remove(localEndpoint);
-        boolean liveSource = false;
+        boolean liveBaseline = false;
         boolean usedInventory = false;
         for (InetAddressAndPort endpoint : remote.keySet())
         {
             Observation observation = live.get(endpoint);
-            if (observation != null && isSource(observation.release))
+            if (observation != null && (isSource(observation.release) || profile.announcement().equals(observation.baseline)))
             {
-                liveSource = true;
+                liveBaseline = true;
                 continue;
             }
             if (inventory == null)
@@ -234,12 +247,12 @@ public final class StartupCompatibilityBaseline
             throw reject("a source singleton requires an explicit profile and deployment inventory");
         if (replacing && (explicit == null || inventory == null))
             throw reject("empty-disk replacement requires an explicit profile and deployment inventory");
-        if (!remote.isEmpty() && !liveSource && liveEndpoints.isEmpty())
+        if (!remote.isEmpty() && !liveBaseline && liveEndpoints.isEmpty())
             throw reject("no live member corroborates the deployment inventory");
 
         Selection selection = explicit != null ? Selection.EXPLICIT : usedInventory ? Selection.INVENTORY : Selection.LIVE;
         return new Decision(profile, profile.revision, selection, cluster, partitioner, localEndpoint, expected,
-                            inventory == null ? null : inventory.digest, liveEndpoints);
+                            inventory == null ? null : inventory.digest, liveEndpoints, replacing);
     }
 
     private static void requireMember(InetAddressAndPort endpoint, Member expected, Member observed, String evidence)
