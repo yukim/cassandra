@@ -55,7 +55,6 @@ import org.apache.cassandra.utils.CassandraVersion;
 import org.apache.cassandra.utils.FBUtilities;
 import org.apache.cassandra.utils.StorageCompatibilityMode;
 
-import static org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.isSource;
 import static org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.reject;
 
 /** Collect and validate startup evidence before enabling any daemon writers. */
@@ -212,9 +211,6 @@ public final class StartupUpgrade
                 expected.putIfAbsent(peer, bootstrap.inventory.members.get(peer).member);
         }
 
-        if (bootstrap != null && (replacing || !expected.isEmpty()))
-            bootstrap.inventory.members.forEach((endpoint, observation) -> expected.putIfAbsent(endpoint, observation.member));
-
         for (Reply reply : replies.values())
         {
             for (Map.Entry<InetAddressAndPort, EndpointState> entry : reply.states.entrySet())
@@ -225,6 +221,9 @@ public final class StartupUpgrade
                 if (VersionedValue.STATUS_LEFT.equals(status) || VersionedValue.REMOVED_TOKEN.equals(status))
                     continue;
                 Member observed = member(state);
+                Observation inventoried = bootstrap == null ? null : bootstrap.inventory.members.get(endpoint);
+                if (inventoried != null && inventoried.member.equals(observed))
+                    expected.putIfAbsent(endpoint, inventoried.member);
                 if (observed == null || !observed.equals(expected.get(endpoint)))
                     throw reject("shadow membership is unknown or conflicts at " + endpoint);
             }
@@ -311,6 +310,10 @@ public final class StartupUpgrade
         catch (IOException e)
         {
             throw reject("cannot decode membership before admission: " + e.getMessage());
+        }
+        finally
+        {
+            liveDiscovery = Map.of();
         }
     }
 

@@ -63,12 +63,14 @@ public class NewGossiper
 
     public Map<InetAddressAndPort, EndpointState> doShadowRound()
     {
-        return doShadowRound(true);
+        return doShadowRound(Set.of(), true);
     }
 
-    public Map<InetAddressAndPort, EndpointState> doShadowRound(boolean allowStoredFallback)
+    public Map<InetAddressAndPort, EndpointState> doShadowRound(Set<InetAddressAndPort> knownMembers, boolean allowStoredFallback)
     {
         Set<InetAddressAndPort> peers = new HashSet<>(SystemKeyspace.loadHostIds().keySet());
+        peers.addAll(knownMembers);
+        peers.remove(getBroadcastAddressAndPort());
         for (InetAddressAndPort seed : DatabaseDescriptor.getSeeds())
         {
             if (!seed.equals(getBroadcastAddressAndPort()))

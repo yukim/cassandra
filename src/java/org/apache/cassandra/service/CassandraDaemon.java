@@ -756,6 +756,7 @@ public class CassandraDaemon
      */
     public void init(String[] arguments) throws IOException
     {
+        applyConfig();
         setup();
     }
 

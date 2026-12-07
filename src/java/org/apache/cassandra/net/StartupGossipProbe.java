@@ -22,15 +22,14 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeoutException;
 
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 import io.netty.channel.group.ChannelGroup;
 import io.netty.channel.group.DefaultChannelGroup;
-import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GlobalEventExecutor;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +44,7 @@ import org.apache.cassandra.net.OutboundConnectionInitiator.Result;
 import org.apache.cassandra.net.OutboundConnectionInitiator.Result.MessagingSuccess;
 import org.apache.cassandra.tcm.ClusterMetadata;
 import org.apache.cassandra.tcm.Epoch;
+import org.apache.cassandra.utils.concurrent.CountDownLatch;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -98,7 +98,7 @@ public final class StartupGossipProbe implements AutoCloseable
     private StartupGossipProbe(AcceptVersions versions, int peers)
     {
         this.versions = versions;
-        this.remaining = new CountDownLatch(peers);
+        this.remaining = CountDownLatch.newCountDownLatch(peers);
         this.listener = new InboundSockets(new InboundConnectionSettings()
                                            .withAcceptMessaging(versions)
                                            .withAcceptStreaming(versions)
@@ -127,12 +127,12 @@ public final class StartupGossipProbe implements AutoCloseable
     {
         EventLoop loop = sockets.defaultGroup().next();
         OutboundConnectionSettings settings = new OutboundConnectionSettings(peer).forStartupDiscovery(sockets, versions);
-        Future<Result<MessagingSuccess>> connection = OutboundConnectionInitiator.initiateDiscovery(loop, settings);
+        var connection = OutboundConnectionInitiator.initiateDiscovery(loop, settings);
         connection.addListener(future -> {
             if (!connection.isSuccess())
             {
                 logger.debug("Startup shadow handshake failed for {}", peer, connection.cause());
-                remaining.countDown();
+                remaining.decrement();
                 return;
             }
 
@@ -140,7 +140,7 @@ public final class StartupGossipProbe implements AutoCloseable
             if (!result.isSuccess())
             {
                 logger.debug("Startup shadow protocol range is incompatible with {}", peer);
-                remaining.countDown();
+                remaining.decrement();
                 return;
             }
 
@@ -165,13 +165,13 @@ public final class StartupGossipProbe implements AutoCloseable
             {
                 payload.release();
                 logger.debug("Cannot serialize startup shadow probe for {}", peer, e);
-                remaining.countDown();
+                remaining.decrement();
                 return;
             }
             requests.put(peer, new Request(channel.advertisedMaximum, currentTimeMillis()));
             channel.channel.writeAndFlush(payload).addListener(sent -> {
                 if (!sent.isSuccess() && requests.remove(peer) != null)
-                    remaining.countDown();
+                    remaining.decrement();
             });
         });
     }
@@ -280,7 +280,7 @@ public final class StartupGossipProbe implements AutoCloseable
             }
             Reply reply = new Reply(request.advertisedMaximum, header.epoch, nanoTime(), ack.getEndpointStateMap());
             if (!finished && replies.putIfAbsent(peer, reply) == null)
-                remaining.countDown();
+                remaining.decrement();
             return true;
         }
     }

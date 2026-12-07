@@ -64,6 +64,7 @@ import org.apache.cassandra.schema.SchemaConstants;
 import org.apache.cassandra.schema.SchemaKeyspace;
 import org.apache.cassandra.schema.TableMetadata;
 import org.apache.cassandra.service.StorageService;
+import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Decision;
 import org.apache.cassandra.service.upgrade.StartupUpgrade;
 import org.apache.cassandra.tcm.discovery.Discovery;
 import org.apache.cassandra.tcm.discovery.SurveyRequest;
@@ -524,8 +525,9 @@ import static org.apache.cassandra.utils.FBUtilities.getBroadcastAddressAndPort;
         }
 
         logger.debug("Starting to initialize ClusterMetadata from gossip");
-        boolean allowStoredFallback = StartupUpgrade.decision() == null || StartupUpgrade.decision().membership.size() == 1;
-        Map<InetAddressAndPort, EndpointState> epStates = NewGossiper.instance.doShadowRound(allowStoredFallback);
+        Decision baseline = StartupUpgrade.decision();
+        Set<InetAddressAndPort> members = baseline == null ? Set.of() : baseline.membership.keySet();
+        Map<InetAddressAndPort, EndpointState> epStates = NewGossiper.instance.doShadowRound(members, members.size() <= 1);
         StartupUpgrade.verifyAdmission(epStates);
         InetAddressAndPort switchIp = null;
         if (!epStates.containsKey(getBroadcastAddressAndPort()))

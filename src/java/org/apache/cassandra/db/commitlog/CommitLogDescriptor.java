@@ -42,8 +42,8 @@ import org.apache.cassandra.io.FSReadError;
 import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.io.util.FileInputStreamPlus;
 import org.apache.cassandra.net.MessagingService;
-import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.security.EncryptionContext;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.utils.JsonUtils;
 
 import static org.apache.cassandra.utils.FBUtilities.updateChecksumInt;

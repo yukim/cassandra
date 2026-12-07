@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonParser;
 import com.google.common.hash.Hashing;
 
 import org.apache.cassandra.locator.InetAddressAndPort;
@@ -35,6 +36,7 @@ import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Invento
 import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Member;
 import org.apache.cassandra.service.upgrade.StartupCompatibilityBaseline.Observation;
 import org.apache.cassandra.utils.CassandraVersion;
+import org.apache.cassandra.utils.FBUtilities;
 import org.apache.cassandra.utils.JsonUtils;
 
 /** Versioned operator-supplied evidence, trusted at the same level as cassandra.yaml. */
@@ -107,8 +109,9 @@ final class BootstrapInventory
             if (bytes.length > MAX_BYTES)
                 throw new IOException("Inventory is too large");
 
-            BootstrapInventory file = JsonUtils.JSON_OBJECT_MAPPER.readValue(bytes, BootstrapInventory.class);
-            if (file.version != 1 || file.capturedAt == null || file.capturedAt.isAfter(Instant.now())
+            BootstrapInventory file = JsonUtils.JSON_OBJECT_MAPPER.readerFor(BootstrapInventory.class)
+                                               .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readValue(bytes);
+            if (file.version != 1 || file.capturedAt == null || file.capturedAt.isAfter(FBUtilities.now())
                 || file.members == null || file.members.isEmpty())
                 throw new IOException("Invalid inventory version, capture time or member list");
 
@@ -137,7 +140,7 @@ final class BootstrapInventory
         return fence != null && fence.endpoint != null && member.hostId.equals(fence.hostId)
                && endpoint.equals(InetAddressAndPort.getByName(fence.endpoint))
                && fence.establishedAt != null && !fence.establishedAt.isBefore(capturedAt)
-               && !fence.establishedAt.isAfter(Instant.now())
+               && !fence.establishedAt.isAfter(FBUtilities.now())
                && fence.reference != null && !fence.reference.isBlank();
     }
 }

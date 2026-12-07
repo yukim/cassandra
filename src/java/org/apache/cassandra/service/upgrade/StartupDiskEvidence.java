@@ -37,8 +37,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.cassandra.config.DatabaseDescriptor;
+import org.apache.cassandra.db.Directories;
 import org.apache.cassandra.db.SystemKeyspace;
 import org.apache.cassandra.db.commitlog.CommitLogDescriptor;
+import org.apache.cassandra.db.lifecycle.LifecycleTransaction;
 import org.apache.cassandra.db.marshal.AbstractType;
 import org.apache.cassandra.db.marshal.InetAddressType;
 import org.apache.cassandra.db.marshal.Int32Type;
@@ -98,10 +100,16 @@ final class StartupDiskEvidence
                 {
                     if (!Files.isDirectory(table))
                         continue;
-                    for (Path path : children(table))
+                    try
                     {
-                        if (path.getFileName().toString().endsWith("-Data.db"))
-                            evidence.dataFiles.add(path);
+                        LifecycleTransaction.getFiles(table, (file, type) -> type == Directories.FileType.FINAL
+                                                                            && file.name().endsWith("-Data.db"),
+                                                      Directories.OnTxnErr.THROW)
+                                            .forEach(file -> evidence.dataFiles.add(file.toPath()));
+                    }
+                    catch (RuntimeException e)
+                    {
+                        throw new IOException("Cannot identify live SSTables in " + table, e);
                     }
                 }
             }
