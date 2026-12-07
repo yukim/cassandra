@@ -17,12 +17,19 @@
  */
 package org.apache.cassandra.distributed.upgrade;
 
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Map;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -31,8 +38,12 @@ import com.google.common.hash.Hashing;
 import org.junit.Test;
 
 import org.apache.cassandra.config.DatabaseDescriptor;
+import org.apache.cassandra.db.Mutation;
 import org.apache.cassandra.db.commitlog.CommitLog;
 import org.apache.cassandra.db.commitlog.CommitLogDescriptor;
+import org.apache.cassandra.db.commitlog.CommitLogReadHandler;
+import org.apache.cassandra.db.commitlog.CommitLogReader;
+import org.apache.cassandra.db.marshal.Int32Type;
 import org.apache.cassandra.distributed.Constants;
 import org.apache.cassandra.distributed.api.ConsistencyLevel;
 import org.apache.cassandra.distributed.api.Feature;
@@ -40,6 +51,8 @@ import org.apache.cassandra.distributed.api.IInvokableInstance;
 import org.apache.cassandra.distributed.api.IUpgradeableInstance;
 import org.apache.cassandra.distributed.shared.NetworkTopology;
 import org.apache.cassandra.distributed.shared.Versions;
+import org.apache.cassandra.hints.Hint;
+import org.apache.cassandra.hints.HintsService;
 import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.security.EncryptionContext;
@@ -48,6 +61,7 @@ import org.apache.cassandra.tcm.ClusterMetadataService;
 import org.apache.cassandra.utils.StorageCompatibilityMode;
 
 import static org.apache.cassandra.distributed.upgrade.UpgradeBaselineObservation.nodeClass;
+import static org.apache.cassandra.utils.Clock.Global.currentTimeMillis;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -102,12 +116,28 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
             assertEquals(2, cluster.get(2).coordinator().execute(SELECT, ConsistencyLevel.ALL)[0][0]);
 
             Path commitlog = Path.of(node.config().getString("commitlog_directory"));
-            List<String> segments = target.callOnInstance(() -> CommitLog.instance.getActiveSegmentNames());
+            node.executeInternal("UPDATE " + TABLE + " SET v = 19 WHERE k = 100");
+            List<String> segments = target.callOnInstance(() -> {
+                try
+                {
+                    CommitLog.instance.sync(true);
+                    return CommitLog.instance.getActiveSegmentNames();
+                }
+                catch (IOException e)
+                {
+                    throw new UncheckedIOException(e);
+                }
+            });
             assertFalse(segments.toString(), segments.isEmpty());
+            boolean decodedMutation = false;
             for (String segment : segments)
             {
-                assertEquals(7, readCommitLogVersion(cluster.get(2), commitlog.resolve(segment)));
+                Path path = commitlog.resolve(segment);
+                assertEquals(7, readCommitLogVersion(cluster.get(2), path));
+                decodedMutation |= readCommitLogMutation(cluster.get(2), path);
             }
+            assertTrue("The released reader did not decode a target-written user mutation", decodedMutation);
+            assertLegacyHint(target, cluster.get(2));
 
             node.shutdown().get();
             node.startup();
@@ -183,6 +213,65 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
         Object header = descriptor.getMethod("fromHeader", file, encryption).invoke(null, sourceFile, context);
         String filename = (String) descriptor.getMethod("fileName").invoke(header);
         return Integer.parseInt(filename.split("-")[1]);
+    }
+
+    private static boolean readCommitLogMutation(IUpgradeableInstance source, Path path) throws ReflectiveOperationException
+    {
+        Class<?> file = nodeClass(source, File.class);
+        Class<?> reader = nodeClass(source, CommitLogReader.class);
+        Class<?> handler = nodeClass(source, CommitLogReadHandler.class);
+        Method keyspace = nodeClass(source, Mutation.class).getMethod("getKeyspaceName");
+        AtomicBoolean decoded = new AtomicBoolean();
+        Object readHandler = Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{ handler }, (proxy, method, args) -> {
+            if ("handleMutation".equals(method.getName()))
+            {
+                if (KEYSPACE.equals(keyspace.invoke(args[0])))
+                    decoded.set(true);
+                return null;
+            }
+            throw (Throwable) args[0];
+        });
+        Object sourceFile = file.getConstructor(String.class).newInstance(path.toString());
+        reader.getMethod("readCommitLogSegment", handler, file, boolean.class)
+              .invoke(reader.getConstructor().newInstance(), readHandler, sourceFile, true);
+        return decoded.get();
+    }
+
+    private static void assertLegacyHint(IInvokableInstance target, IUpgradeableInstance source) throws Exception
+    {
+        UUID host = (UUID) source.executeInternal("SELECT host_id FROM system.local")[0][0];
+        String directory = target.callOnInstance(() -> {
+            HintsService.instance.pauseDispatch();
+            Mutation.SimpleBuilder mutation = Mutation.simpleBuilder(KEYSPACE,
+                                                                     DatabaseDescriptor.getPartitioner().decorateKey(Int32Type.instance.decompose(100)));
+            mutation.update("baseline").row().add("v", 19);
+            HintsService.instance.write(host, Hint.create(mutation.build(), currentTimeMillis()));
+            HintsService.instance.flushAndFsyncBlockingly();
+            return DatabaseDescriptor.getHintsDirectory().absolutePath();
+        });
+
+        Path hint;
+        try (Stream<Path> files = Files.list(Path.of(directory)))
+        {
+            hint = files.filter(path -> path.getFileName().toString().endsWith("-2.hints")).findFirst().orElseThrow();
+        }
+        try (DataInputStream in = new DataInputStream(Files.newInputStream(hint)))
+        {
+            assertEquals(2, in.readInt());
+        }
+
+        Class<?> file = nodeClass(source, File.class);
+        Class<?> reader = file.getClassLoader().loadClass("org.apache.cassandra.hints.HintsReader");
+        Method open = reader.getDeclaredMethod("open", file);
+        open.setAccessible(true);
+        Object sourceFile = file.getConstructor(String.class).newInstance(hint.toString());
+        try (AutoCloseable sourceReader = (AutoCloseable) open.invoke(null, sourceFile))
+        {
+            Object page = ((Iterable<?>) sourceReader).iterator().next();
+            Method hints = page.getClass().getDeclaredMethod("hintsIterator");
+            hints.setAccessible(true);
+            assertTrue("The released reader did not decode a target-written hint", ((Iterator<?>) hints.invoke(page)).next() != null);
+        }
     }
 
     private static Map<Path, String> fileDigests(Path... directories) throws IOException

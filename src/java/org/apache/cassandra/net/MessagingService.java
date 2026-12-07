@@ -315,7 +315,7 @@ public class MessagingService extends MessagingServiceMBeanImpl implements Messa
 
     public static void installStartupVersions(UpgradeProfile profile)
     {
-        current = currentVersion();
+        current = profile == null ? currentVersion() : Version.values()[getVersionOrdinal(profile.maxProtocol)];
         current_version = current.value;
         accept_messaging = profile == null ? new AcceptVersions(minimum_version, current_version)
                                            : new AcceptVersions(profile.minProtocol, profile.maxProtocol);

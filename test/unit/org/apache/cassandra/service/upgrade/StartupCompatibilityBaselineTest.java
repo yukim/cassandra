@@ -133,6 +133,10 @@ public class StartupCompatibilityBaselineTest
         rejects("requires surviving membership and a fence", () ->
         StartupCompatibilityBaseline.resolve("cluster", "partitioner", local, null, target, membership, compatible,
                                              replacementInventory, CASSANDRA_5_0_LEGACY, null, true, false));
+        Decision original = resolve(source, membership, compatible, null, null, null);
+        rejects("belongs to the original member", () ->
+        StartupCompatibilityBaseline.resolve("cluster", "partitioner", local, null, target, membership, compatible,
+                                             replacementInventory, CASSANDRA_5_0_LEGACY, original, true, true));
         Decision replacement = StartupCompatibilityBaseline.resolve("cluster", "partitioner", local, null, target,
                                                                     membership, compatible, replacementInventory,
                                                                     CASSANDRA_5_0_LEGACY, null, true, true);

@@ -50,9 +50,9 @@ import org.apache.cassandra.io.util.File;
 import org.apache.cassandra.io.util.FileInputStreamPlus;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.schema.CompressionParams;
-import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.security.EncryptionContext;
 import org.apache.cassandra.serializers.MarshalException;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.utils.Hex;
 import org.apache.cassandra.utils.JsonUtils;
 

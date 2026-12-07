@@ -540,12 +540,14 @@ public final class SchemaKeyspace
         Mutation.SimpleBuilder builder = Mutation.simpleBuilder(Keyspaces.keyspace, decorate(Keyspaces, name))
                                                  .timestamp(timestamp);
 
-        builder.update(Keyspaces)
-               .row()
-               .add(KeyspaceParams.Option.DURABLE_WRITES.toString(), params.durableWrites)
-               .add(KeyspaceParams.Option.REPLICATION.toString(),
-                    (params.replication.isMeta() ? params.replication.asNonMeta() : params.replication).asMap())
-               .add(KeyspaceParams.Option.FAST_PATH.toString(), params.fastPath.asMap());
+        Row.SimpleBuilder row = builder.update(Keyspaces)
+                                       .row()
+                                       .add(KeyspaceParams.Option.DURABLE_WRITES.toString(), params.durableWrites)
+                                       .add(KeyspaceParams.Option.REPLICATION.toString(),
+                                            (params.replication.isMeta() ? params.replication.asNonMeta() : params.replication).asMap());
+        // The 5.0 source schema cannot replay a keyspace mutation containing this column.
+        if (DatabaseDescriptor.getStartupUpgradeProfile() == null)
+            row.add(KeyspaceParams.Option.FAST_PATH.toString(), params.fastPath.asMap());
 
         return builder;
     }

@@ -20,6 +20,10 @@ package org.apache.cassandra.service.upgrade;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -94,9 +98,14 @@ public final class StartupUpgrade
         decision = resolve(network, testBootstrap);
         DatabaseDescriptor.completeDaemonStartupConfiguration(decision == null ? null : decision.profile);
         if (decision != null)
+        {
+            UpgradeProfile profile = decision.profile;
             logger.info("Installed startup compatibility baseline {} revision {} selected by {} for {}, with live evidence {} and inventory {}",
-                        decision.profile, decision.revision, decision.selection, decision.localEndpoint,
-                        decision.liveEvidence, decision.inventoryDigest);
+                        profile, decision.revision, decision.selection, decision.localEndpoint, decision.liveEvidence, decision.inventoryDigest);
+            logger.info("Startup upgrade policy uses {}, SSTables {} {}, commit log {}, hints {}, internode protocols {} to {}",
+                        profile.storageMode, profile.sstableFormat, profile.sstableVersion, profile.commitLogVersion, profile.hintsVersion,
+                        profile.minProtocol, profile.maxProtocol);
+        }
     }
 
     private static Decision resolve(boolean network, boolean testBootstrap) throws IOException, InterruptedException
@@ -126,6 +135,8 @@ public final class StartupUpgrade
             replacement = null;
         boolean replacing = replacement != null || DatabaseDescriptor.getReplaceNode() != null
                             || !DatabaseDescriptor.getReplaceTokens().isEmpty();
+        if (network && replacing && localEndpoint.equals(replacement))
+            verifyReplacementAddressIsFree(replacement);
 
         BaselineStore store = new BaselineStore(File.getPath(DatabaseDescriptor.getLocalSystemKeyspacesDataFileLocations()[0]));
         Decision retained = store.read();
@@ -261,6 +272,21 @@ public final class StartupUpgrade
             throw reject("storage_compatibility_mode " + config.storage_compatibility_mode + " conflicts with " + profile);
         if (!StringUtils.isBlank(config.sstable.selected_format) && !profile.sstableFormat.equals(config.sstable.selected_format))
             throw reject("SSTable format " + config.sstable.selected_format + " conflicts with " + profile);
+    }
+
+    private static void verifyReplacementAddressIsFree(InetAddressAndPort endpoint) throws IOException
+    {
+        try (Socket socket = new Socket())
+        {
+            socket.connect(endpoint, DatabaseDescriptor.getInternodeTcpConnectTimeoutInMS());
+        }
+        catch (ConnectException | NoRouteToHostException | SocketTimeoutException e)
+        {
+            // An unreachable socket provides no fence. The caller still verifies the external fence
+            // and the prior owner in surviving membership.
+            return;
+        }
+        throw reject("the replacement address " + endpoint + " is still accepting internode connections");
     }
 
     private static void verifyReplacementView(InetAddressAndPort endpoint, Member expected, Map<InetAddressAndPort, Reply> replies)

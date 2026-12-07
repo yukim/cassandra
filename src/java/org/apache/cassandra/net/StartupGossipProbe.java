@@ -19,16 +19,11 @@ package org.apache.cassandra.net;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
-
-import io.netty.channel.Channel;
-import io.netty.channel.EventLoop;
-import io.netty.channel.group.ChannelGroup;
-import io.netty.channel.group.DefaultChannelGroup;
-import io.netty.util.concurrent.GlobalEventExecutor;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +40,13 @@ import org.apache.cassandra.net.OutboundConnectionInitiator.Result.MessagingSucc
 import org.apache.cassandra.tcm.ClusterMetadata;
 import org.apache.cassandra.tcm.Epoch;
 import org.apache.cassandra.utils.concurrent.CountDownLatch;
+
+import io.netty.channel.Channel;
+import io.netty.channel.EventLoop;
+import io.netty.channel.group.ChannelGroup;
+import io.netty.channel.group.DefaultChannelGroup;
+import io.netty.util.concurrent.Future; // checkstyle: permit this import
+import io.netty.util.concurrent.GlobalEventExecutor;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -89,7 +91,7 @@ public final class StartupGossipProbe implements AutoCloseable
     private final SocketFactory sockets = new SocketFactory();
     private final ChannelGroup outbound = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE, true);
     private final Map<InetAddressAndPort, Request> requests = new ConcurrentHashMap<>();
-    private final Map<InetAddressAndPort, Reply> replies = new ConcurrentHashMap<>();
+    private final Map<InetAddressAndPort, Reply> replies = new HashMap<>();
     private final CountDownLatch remaining;
     private final AcceptVersions versions;
     private final InboundSockets listener;
@@ -118,7 +120,7 @@ public final class StartupGossipProbe implements AutoCloseable
             for (InetAddressAndPort peer : peers)
                 probe.send(peer);
             probe.remaining.await(timeoutMillis, MILLISECONDS);
-            probe.finished = true;
+            probe.finish();
             return Map.copyOf(probe.replies);
         }
     }
@@ -127,7 +129,8 @@ public final class StartupGossipProbe implements AutoCloseable
     {
         EventLoop loop = sockets.defaultGroup().next();
         OutboundConnectionSettings settings = new OutboundConnectionSettings(peer).forStartupDiscovery(sockets, versions);
-        var connection = OutboundConnectionInitiator.initiateDiscovery(loop, settings);
+        // The existing handshake future owns both the result and pending channel connection.
+        Future<Result<MessagingSuccess>> connection = OutboundConnectionInitiator.initiateDiscovery(loop, settings);
         connection.addListener(future -> {
             if (!connection.isSuccess())
             {
@@ -179,7 +182,7 @@ public final class StartupGossipProbe implements AutoCloseable
     boolean accepts(InetAddressAndPort peer, int maximum)
     {
         Request request = requests.get(peer);
-        return !finished && request != null && request.advertisedMaximum == maximum && !replies.containsKey(peer);
+        return !finished && request != null && request.advertisedMaximum == maximum;
     }
 
     void readReplies(InetAddressAndPort peer, int version, FrameDecoder decoder, Channel channel)
@@ -279,16 +282,29 @@ public final class StartupGossipProbe implements AutoCloseable
                 return false;
             }
             Reply reply = new Reply(request.advertisedMaximum, header.epoch, nanoTime(), ack.getEndpointStateMap());
-            if (!finished && replies.putIfAbsent(peer, reply) == null)
-                remaining.decrement();
+            acceptReply(peer, request, reply);
             return true;
         }
+    }
+
+    private synchronized void acceptReply(InetAddressAndPort peer, Request request, Reply reply)
+    {
+        if (!finished && requests.remove(peer, request))
+        {
+            replies.put(peer, reply);
+            remaining.decrement();
+        }
+    }
+
+    private synchronized void finish()
+    {
+        finished = true;
     }
 
     @Override
     public void close() throws IOException
     {
-        finished = true;
+        finish();
         try
         {
             listener.close().syncUninterruptibly();
