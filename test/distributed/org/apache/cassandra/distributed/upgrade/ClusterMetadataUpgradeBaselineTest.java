@@ -24,6 +24,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -35,6 +36,7 @@ import java.util.stream.Stream;
 
 import com.google.common.hash.Hashing;
 
+import org.awaitility.Awaitility;
 import org.junit.Test;
 
 import org.apache.cassandra.config.DatabaseDescriptor;
@@ -51,12 +53,17 @@ import org.apache.cassandra.distributed.api.IInvokableInstance;
 import org.apache.cassandra.distributed.api.IUpgradeableInstance;
 import org.apache.cassandra.distributed.shared.NetworkTopology;
 import org.apache.cassandra.distributed.shared.Versions;
+import org.apache.cassandra.gms.ApplicationState;
+import org.apache.cassandra.gms.EndpointState;
+import org.apache.cassandra.gms.Gossiper;
 import org.apache.cassandra.hints.Hint;
 import org.apache.cassandra.hints.HintsService;
 import org.apache.cassandra.io.util.File;
+import org.apache.cassandra.locator.InetAddressAndPort;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.security.EncryptionContext;
 import org.apache.cassandra.service.upgrade.StartupUpgrade;
+import org.apache.cassandra.service.upgrade.UpgradeProfile;
 import org.apache.cassandra.tcm.ClusterMetadataService;
 import org.apache.cassandra.utils.StorageCompatibilityMode;
 
@@ -104,6 +111,7 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
                                                                      DatabaseDescriptor.getSelectedSSTableFormat().getLatestVersion().toString(),
                                                                      ClusterMetadataService.state().name()));
             assertEquals(List.of("CASSANDRA_5_0_LEGACY", StorageCompatibilityMode.CASSANDRA_4.name(), "12", "nb", "GOSSIP"), policy);
+            assertLegacyGossipPadding(cluster.get(2), target.callOnInstance(() -> StartupUpgrade.decision().localEndpoint.getHostAddressAndPort()));
 
             Path baseline = Path.of(target.callOnInstance(() ->
                 DatabaseDescriptor.getLocalSystemKeyspacesDataFileLocations()[0]), "upgrade-baseline");
@@ -138,6 +146,7 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
             }
             assertTrue("The released reader did not decode a target-written user mutation", decodedMutation);
             assertLegacyHint(target, cluster.get(2));
+            assertLegacyDeletesAndExpiry(node, cluster.get(2));
 
             node.shutdown().get();
             node.startup();
@@ -213,6 +222,40 @@ public class ClusterMetadataUpgradeBaselineTest extends UpgradeTestBase
         Object header = descriptor.getMethod("fromHeader", file, encryption).invoke(null, sourceFile, context);
         String filename = (String) descriptor.getMethod("fileName").invoke(header);
         return Integer.parseInt(filename.split("-")[1]);
+    }
+
+    private static void assertLegacyGossipPadding(IUpgradeableInstance source, String targetEndpoint) throws ReflectiveOperationException
+    {
+        Class<?> gossiper = nodeClass(source, Gossiper.class);
+        Class<?> endpoint = nodeClass(source, InetAddressAndPort.class);
+        Class<?> applicationState = nodeClass(source, ApplicationState.class);
+        Object padding = applicationState.getField("X1").get(null);
+        assertEquals(ApplicationState.UPGRADE_BASELINE.ordinal(), ((Enum<?>) padding).ordinal());
+
+        Object localGossiper = gossiper.getField("instance").get(null);
+        Object target = endpoint.getMethod("getByName", String.class).invoke(null, targetEndpoint);
+        Method getState = gossiper.getMethod("getEndpointStateForEndpoint", endpoint);
+        Method getValue = nodeClass(source, EndpointState.class).getMethod("getApplicationState", applicationState);
+        Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> {
+            Object state = getState.invoke(localGossiper, target);
+            Object value = state == null ? null : getValue.invoke(state, padding);
+            return value != null && UpgradeProfile.CASSANDRA_5_0_LEGACY.announcement().equals(value.getClass().getField("value").get(value));
+        });
+    }
+
+    private static void assertLegacyDeletesAndExpiry(IUpgradeableInstance target, IUpgradeableInstance source)
+    {
+        target.coordinator().execute("INSERT INTO " + TABLE + " (k, v) VALUES (3, 33)", ConsistencyLevel.ALL);
+        assertEquals(33, source.coordinator().execute("SELECT v FROM " + TABLE + " WHERE k = 3", ConsistencyLevel.ALL)[0][0]);
+        target.coordinator().execute("DELETE FROM " + TABLE + " WHERE k = 3", ConsistencyLevel.ALL);
+        assertEquals(0, source.coordinator().execute("SELECT v FROM " + TABLE + " WHERE k = 3", ConsistencyLevel.ALL).length);
+
+        target.coordinator().execute("INSERT INTO " + TABLE + " (k, v) VALUES (2, 22) USING TTL 10", ConsistencyLevel.ALL);
+        String ttl = "SELECT v, TTL(v) FROM " + TABLE + " WHERE k = 2";
+        Object[] row = source.coordinator().execute(ttl, ConsistencyLevel.ALL)[0];
+        assertEquals(22, row[0]);
+        assertTrue((Integer) row[1] > 0);
+        Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> source.coordinator().execute(ttl, ConsistencyLevel.ALL).length == 0);
     }
 
     private static boolean readCommitLogMutation(IUpgradeableInstance source, Path path) throws ReflectiveOperationException
