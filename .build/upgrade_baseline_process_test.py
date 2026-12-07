@@ -40,7 +40,7 @@ REPLACEMENT_START_TIMEOUT = 60
 
 @flaky(max_runs=1)
 class TestUpgradeBaselineProcess(Tester):
-    def setup_fixture(self, case):
+    def setup_fixture(self, case, source_options=None):
         self.source = str(Path(os.environ["U1_SOURCE_DIST"]).resolve(strict=True))
         self.source_release = os.environ.get("U1_SOURCE_RELEASE", "5.0.9")
         self.target = str(Path(os.environ["U1_TARGET_DIST"]).resolve(strict=True))
@@ -50,7 +50,7 @@ class TestUpgradeBaselineProcess(Tester):
         (self.output / "distributions.json").write_text(json.dumps(self.distributions, indent=2) + "\n", encoding="utf-8")
         self.commands = []
         self.cluster.set_install_dir(install_dir=self.source)
-        self.cluster.set_configuration_options({"hinted_handoff_enabled": False})
+        self.cluster.set_configuration_options({"hinted_handoff_enabled": False, **(source_options or {})})
         self.cluster.populate([4]).start(wait_for_binary_proto=True)
         nodes = self.cluster.nodelist()
         for node in nodes:
@@ -178,6 +178,81 @@ class TestUpgradeBaselineProcess(Tester):
     @staticmethod
     def normal_owners(status, address):
         return sum(fields[:2] == ["UN", address] for fields in (line.split() for line in status.splitlines()))
+
+    def test_u21_first_upgrade_and_restart(self):
+        try:
+            first, source, *_ = self.setup_fixture("u21-process-first-upgrade")
+            self._u21_seed_data(source)
+            first.set_configuration_options({"storage_compatibility_mode": "NONE"})
+            self.upgrade(first)
+            baseline, = Path(first.get_path()).glob("data*/upgrade-baseline")
+            original = baseline.read_bytes()
+            self._u21_assert_legacy_writers(first)
+            session = self.patient_cql_connection(first)
+            update = SimpleStatement("UPDATE baseline.data SET v=19 WHERE k=1",
+                                     consistency_level=ConsistencyLevel.ALL)
+            session.execute(update)
+            first.stop(wait_other_notice=True)
+            first.start(wait_for_binary_proto=True, wait_other_notice=True)
+            self.release(first, TARGET_RELEASE)
+            assert baseline.read_bytes() == original
+            self._u21_assert_legacy_writers(first)
+            session = self.patient_cql_connection(source)
+            select = SimpleStatement("SELECT v FROM baseline.data WHERE k=1", consistency_level=ConsistencyLevel.ALL)
+            assert session.execute(select).one().v == 19
+            assert first.grep_log("Installed startup compatibility baseline CASSANDRA_5_0_LEGACY", filename="system.log")
+            self.finish(baseline_sha256=hashlib.sha256(original).hexdigest(), retained_on_restart=True)
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    def test_u21_reject_protocol_13_before_writing(self):
+        try:
+            first, source, *_ = self.setup_fixture("u21-process-protocol-13", {"storage_compatibility_mode": "NONE"})
+            self._u21_seed_data(source)
+            first.stop(wait_other_notice=True)
+            before = self._u21_storage_digests(first)
+            first.set_install_dir(install_dir=self.target)
+            process = first.start(no_wait=True, wait_for_binary_proto=False, wait_other_notice=False)
+            try:
+                startup_exit = process.wait(timeout=60)
+            finally:
+                if process.poll() is None:
+                    first.stop(gently=False)
+            assert startup_exit != 0
+            assert first.grep_log("advertises protocol 13", filename="system.log")
+            self.fixture_dtest_setup.ignore_log_patterns = (r"Cannot establish startup compatibility baseline.*advertises protocol 13",)
+            assert self._u21_storage_digests(first) == before
+            assert not list(Path(first.get_path()).glob("data*/upgrade-baseline"))
+            session = self.patient_cql_connection(source)
+            select = SimpleStatement("SELECT v FROM baseline.data WHERE k=1", consistency_level=ConsistencyLevel.LOCAL_QUORUM)
+            assert session.execute(select).one().v == 17
+            self.finish("explicit_rejection", startup_exit=startup_exit, preserved_files=len(before))
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    def _u21_seed_data(self, source):
+        session = self.patient_cql_connection(source)
+        session.execute("CREATE KEYSPACE baseline WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3}")
+        session.execute("CREATE TABLE baseline.data (k int PRIMARY KEY, v int)")
+        statement = SimpleStatement("INSERT INTO baseline.data (k,v) VALUES (1,17)", consistency_level=ConsistencyLevel.ALL)
+        session.execute(statement)
+        self.cluster.flush()
+
+    @staticmethod
+    def _u21_storage_digests(node):
+        root = Path(node.get_path())
+        return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+                for pattern in ("data*/system*/**/*", "commitlogs/*.log")
+                for path in root.glob(pattern) if path.is_file()}
+
+    @staticmethod
+    def _u21_assert_legacy_writers(node):
+        logs = sorted(Path(node.get_path()).glob("commitlogs/CommitLog-7-*.log"))
+        assert logs
+        with logs[0].open("rb") as contents:
+            assert int.from_bytes(contents.read(4), byteorder="big") == 7
 
     def test_cms_from_nodetool(self):
         try:
