@@ -267,6 +267,8 @@ public final class StartupUpgrade
     {
         if (config.accord.enabled)
             throw reject("Accord transactions are outside the " + profile + " envelope");
+        if (config.auto_repair != null && Boolean.TRUE.equals(config.auto_repair.enabled))
+            throw reject("auto_repair.enabled writes schema outside the " + profile + " envelope");
         if (config.storage_compatibility_mode != null && config.storage_compatibility_mode != StorageCompatibilityMode.NONE
             && config.storage_compatibility_mode != profile.storageMode)
             throw reject("storage_compatibility_mode " + config.storage_compatibility_mode + " conflicts with " + profile);

@@ -15,16 +15,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Standalone pytest selectors for the two U1 process probes.
+"""Standalone pytest selectors for the upgrade baseline process probes.
 
 Run this file from a pinned cassandra-dtest checkout with its CCM environment.
-Set U2_1_BYTEMAN_AGENT to the existing Byteman agent jar for the U2.1 crash selectors.
+Set U2_1_BYTEMAN_AGENT to the existing Byteman agent jar for U2.1 fault injection.
 """
 
 import hashlib
 import json
 import os
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 from subprocess import TimeoutExpired
 from time import monotonic, sleep
@@ -208,17 +209,22 @@ class TestUpgradeBaselineProcess(Tester):
             if hasattr(self, "output"):
                 self.evidence()
 
-    def test_u21_reject_protocol_13_before_writing(self):
+    @pytest.mark.parametrize("case,source_mode,target_options,reason", [
+        ("protocol-13", "NONE", {}, "advertises protocol 13"),
+        ("auto-repair", "CASSANDRA_4", {"auto_repair": {"enabled": True}}, "auto_repair.enabled writes schema"),
+    ])
+    def test_u21_reject_incompatible_startup_before_writing(self, case, source_mode, target_options, reason):
         try:
-            first, source, *_ = self.setup_fixture("u21-process-protocol-13", {"storage_compatibility_mode": "NONE"})
+            first, source, *_ = self.setup_fixture(f"u21-process-{case}", {"storage_compatibility_mode": source_mode})
             self._u21_seed_data(source)
             first.stop(wait_other_notice=True)
             before = self._u21_storage_digests(first)
             first.set_install_dir(install_dir=self.target)
+            first.set_configuration_options({"storage_compatibility_mode": "NONE", **target_options})
             startup_exit = self._u21_foreground_exit(first)
             assert startup_exit != 0
-            assert first.grep_log("advertises protocol 13", filename="system.log")
-            self.fixture_dtest_setup.ignore_log_patterns = (r"Cannot establish startup compatibility baseline.*advertises protocol 13",)
+            assert first.grep_log(reason, filename="system.log")
+            self.fixture_dtest_setup.ignore_log_patterns = (rf"Cannot establish startup compatibility baseline.*{reason}",)
             assert self._u21_storage_digests(first) == before
             assert not list(Path(first.get_path()).glob("data*/upgrade-baseline"))
             session = self.patient_cql_connection(source)
@@ -277,6 +283,77 @@ ENDRULE
         finally:
             if hasattr(self, "output"):
                 self.evidence()
+
+    @pytest.mark.parametrize("failed_binary", ["source", "target"])
+    def test_u21_validate_empty_disk_replacement(self, failed_binary):
+        try:
+            agent = Path(os.environ["U2_1_BYTEMAN_AGENT"]).resolve(strict=True)
+            nodes = self.setup_fixture(f"u21-process-replace-{failed_binary}",
+                                       {"storage_compatibility_mode": "CASSANDRA_4"})
+            observer, *_, failed = nodes
+            self._u21_seed_data(observer)
+            inventory = self._u21_inventory(nodes)
+            if failed_binary == "target":
+                failed.set_configuration_options({"storage_compatibility_mode": "NONE"})
+                self.upgrade(failed)
+
+            address = failed.address()
+            endpoint = f"{address}:7000"
+            failed.stop(gently=False, wait_other_notice=True)
+            assert not failed.is_running()
+            self.evidence()
+            original = Path(failed.get_path())
+            if failed in self.cluster.seeds:
+                self.cluster.seeds.remove(failed)
+            self.cluster.remove(failed)
+            assert not original.exists()
+
+            replacement = Node("replacement", cluster=self.cluster, auto_bootstrap=True, thrift_interface=None,
+                               storage_interface=(address, 7000), jmx_port="7500", remote_debug_port="0",
+                               initial_token=None, binary_interface=(address, 9042))
+            self.cluster.add(replacement, False, data_center="dc1")
+            replacement.set_install_dir(install_dir=self.target)
+            inventory["replacement_fence"] = {
+                "endpoint": endpoint, "host_id": inventory["members"][endpoint]["host_id"],
+                "established_at": datetime.now(timezone.utc).isoformat(),
+                "reference": "The fixture stopped the original process and removed its data directory",
+            }
+            evidence = self.output / "inventory.json"
+            evidence.write_text(json.dumps(inventory, indent=2), encoding="utf-8")
+            replacement.set_configuration_options({"storage_compatibility_mode": "NONE",
+                                                    "upgrade_bootstrap_profile": "CASSANDRA_5_0_LEGACY",
+                                                    "upgrade_bootstrap_evidence_file": str(evidence)})
+            rule = self.output / "verified-owner.btm"
+            rule.write_text("""RULE U2.1 replacement owner verified
+CLASS org.apache.cassandra.service.upgrade.StartupUpgrade
+METHOD verifyReplacementOwner
+AT EXIT
+IF true
+DO traceln("U2.1 replacement owner verified"); java.lang.Runtime.getRuntime().halt(88)
+ENDRULE
+""", encoding="utf-8")
+            code = self._u21_foreground_exit(replacement, [f"-javaagent:{agent}=script:{rule}",
+                                                           f"-Dcassandra.replace_address_first_boot={endpoint}"])
+            assert code == 88
+            logs = Path(replacement.get_path()).glob("logs/startup-*-stdout.log")
+            assert any("U2.1 replacement owner verified" in log.read_text(encoding="utf-8") for log in logs)
+            baseline, = Path(replacement.get_path()).glob("data*/upgrade-baseline")
+            self.finish(startup_exit=code, verified_previous_owner=inventory["members"][endpoint],
+                        baseline_sha256=hashlib.sha256(baseline.read_bytes()).hexdigest())
+        finally:
+            if hasattr(self, "output"):
+                self.evidence()
+
+    def _u21_inventory(self, nodes):
+        members = {}
+        for node in nodes:
+            local = self.patient_cql_connection(node).execute(
+                "SELECT host_id, tokens, release_version, cluster_name, partitioner FROM system.local").one()
+            members[f"{node.address()}:7000"] = {"host_id": str(local.host_id), "tokens": sorted(local.tokens),
+                                                  "release": local.release_version, "advertised_maximum": 12}
+        return {"version": 1, "captured_at": datetime.now(timezone.utc).isoformat(),
+                "cluster": local.cluster_name, "partitioner": local.partitioner,
+                "profile": "CASSANDRA_5_0_LEGACY", "members": members}
 
     @staticmethod
     def _u21_foreground_exit(node, jvm_args=None):
