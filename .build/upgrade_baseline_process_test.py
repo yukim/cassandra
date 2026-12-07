@@ -186,12 +186,7 @@ class TestUpgradeBaselineProcess(Tester):
     def test_u21_first_upgrade_and_restart(self):
         try:
             first, source, *_ = self.setup_fixture("u21-process-first-upgrade")
-            # A surviving peer can attempt ordinary traffic while the target's temporary listener is active.
-            address = re.escape(first.address())
-            self.fixture_dtest_setup.ignore_log_patterns = (
-                rf"/127\.0\.0\.\d+:7000->/{address}:7000-URGENT_MESSAGES-\[no-channel\] failed to connect"
-                r".*java\.nio\.channels\.ClosedChannelException",
-            )
+            self._u21_ignore_probe_disconnect(first)
             self._u21_seed_data(source)
             first.set_configuration_options({"storage_compatibility_mode": "NONE"})
             self.upgrade(first)
@@ -261,6 +256,8 @@ class TestUpgradeBaselineProcess(Tester):
             for name, target_class, method, location, action, observation in (
                 ("stale", "net.StartupGossipProbe", "receive", "AFTER WRITE $timestamp",
                  "$timestamp = $timestamp - 60000", "before this probe"),
+                ("late", "net.StartupGossipProbe", "receive", "AT INVOKE org.apache.cassandra.net.StartupGossipProbe.acceptReply",
+                 "delay(5000)", "Shadow reply reached validation after the round closed"),
                 ("mismatched", "net.StartupGossipProbe", "accepts", "AT ENTRY",
                  '$2 = $2 + 1; traceln("Injected mismatched responder maximum")', "Injected mismatched responder maximum"),
                 ("uncorroborated", "gms.GossipDigestAck", "deserializeShadow", "AT EXIT",
@@ -273,6 +270,13 @@ METHOD {method}
 {location}
 IF true
 DO {action}
+ENDRULE
+RULE U2.1 reply arrives after discovery closes
+CLASS org.apache.cassandra.net.StartupGossipProbe
+METHOD acceptReply
+AT ENTRY
+IF $0.finished
+DO traceln("Shadow reply reached validation after the round closed")
 ENDRULE
 RULE U2.1 early commit log allocation
 CLASS org.apache.cassandra.db.commitlog.CommitLogSegment
@@ -296,7 +300,7 @@ ENDRULE
                 assert first.grep_log(reason, filename="system.log")
                 startup_log, = set(logs.glob("startup-*-stdout.log")) - previous_logs
                 contents = startup_log.read_text(encoding="utf-8")
-                if name == "mismatched":
+                if name in ("mismatched", "late"):
                     assert observation in contents
                 else:
                     assert first.grep_log(observation, filename="debug.log")
@@ -369,6 +373,7 @@ ENDRULE
             self._u21_seed_data(observer)
             inventory = self._u21_inventory(nodes)
             if failed_binary == "target":
+                self._u21_ignore_probe_disconnect(failed)
                 failed.set_configuration_options({"storage_compatibility_mode": "NONE"})
                 self.upgrade(failed)
 
@@ -448,8 +453,16 @@ ENDRULE
         assert len(tokens) == 4
         return {"gossip": members, "tokens": tokens}
 
-    @staticmethod
-    def _u21_foreground_exit(node, jvm_args=None):
+    def _u21_ignore_probe_disconnect(self, node):
+        # A surviving peer can attempt ordinary traffic while the target's temporary listener is active.
+        address = re.escape(node.address())
+        self.fixture_dtest_setup.ignore_log_patterns = (
+            rf"/127\.0\.0\.\d+:7000->/{address}:7000-URGENT_MESSAGES-\[no-channel\] failed to connect"
+            r".*java\.nio\.channels\.ClosedChannelException",
+        )
+
+    def _u21_foreground_exit(self, node, jvm_args=None):
+        self._u21_ignore_probe_disconnect(node)
         configure_launcher = node.add_custom_launch_arguments
 
         def foreground(args):
